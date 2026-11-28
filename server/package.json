@@ -1,16 +1,19 @@
 {
-  "name": "pixel-arena-fps-server",
-  "version": "2.0.0",
+  "name": "pixel-arena-server",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Server di gioco WebSocket (Socket.io) per lo sparatutto Pixel Arena",
+  "type": "module",
   "main": "server.js",
   "scripts": {
-    "start": "node server.js"
-  },
-  "dependencies": {
-    "cors": "^2.8.5",
-    "express": "^4.19.2",
-    "socket.io": "^4.7.5"
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "test": "node --test"
   },
   "engines": {
-    "node": ">=18.0.0"
+    "node": ">=20 <25"
+  },
+  "dependencies": {
+    "socket.io": "^4.8.4"
   }
 }
