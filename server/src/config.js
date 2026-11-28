@@ -17,7 +17,7 @@ function intFromEnv(value, fallback, min, max) {
 export const PORT = intFromEnv(process.env.PORT, 3000, 1, 65535);
 export const CLIENT_ORIGINS = listFromEnv(process.env.CLIENT_ORIGIN);
 export const ACCESS_CODE = String(process.env.ACCESS_CODE || '').trim();
-export const ADMIN_PASSWORD = String(process.env.ADMIN_PASSWORD || '');
+export const ADMIN_PASSWORD = String(process.env.ADMIN_PASSWORD || '').trim();
 
 export const RULES = Object.freeze({
   maxPlayers: intFromEnv(process.env.MAX_PLAYERS, 12, 1, 32),

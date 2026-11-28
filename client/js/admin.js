@@ -1,8 +1,7 @@
 // Pannello Admin Stealth: completamente invisibile ai giocatori normali e protetto
 // da autenticazione crittografica lato server + token univoco di sessione.
-// Attivazione segreta:
-//   - PC: tasto F8 oppure ` (Backquote) in qualsiasi momento
-//   - Telefono / Touch: 5 tap rapidi sulla barra stato nel menu oppure sul riquadro ping in partita
+// Attivazione segreta (nessun tasto F7/F8):
+//   - 5 click / tap rapidi sulla barra stato (o sul logo) nel menu oppure sul riquadro ping in partita
 
 import * as THREE from 'three';
 import { $, clamp } from './utils.js';
@@ -52,13 +51,10 @@ export class AdminPanel {
     return this.panelOpen || this.promptOpen;
   }
 
-  // Trigger completamente nascosti: F8 / Backquote su PC, 5 tap rapidi su telefono
+  // Trigger completamente nascosto: SOLO 5 click/tap rapidi (nessun tasto F7/F8)
   bindSecretTriggers() {
     window.addEventListener('keydown', (event) => {
-      if (event.code === 'F8' || event.code === 'Backquote') {
-        event.preventDefault();
-        this.triggerAccess();
-      } else if (event.code === 'Escape' && this.isOpen) {
+      if (event.code === 'Escape' && this.isOpen) {
         event.preventDefault();
         this.closeAll();
       }
@@ -67,7 +63,7 @@ export class AdminPanel {
     const registerTap = () => {
       const now = performance.now();
       this.tapTimes.push(now);
-      while (this.tapTimes.length > 0 && now - this.tapTimes[0] > 2400) {
+      while (this.tapTimes.length > 0 && now - this.tapTimes[0] > 2500) {
         this.tapTimes.shift();
       }
       if (this.tapTimes.length >= 5) {
@@ -76,13 +72,17 @@ export class AdminPanel {
       }
     };
 
-    const statusEl = $('server-status');
-    const netEl = $('net-info');
-    if (statusEl) statusEl.addEventListener('click', registerTap);
-    if (netEl) {
-      netEl.style.pointerEvents = 'auto';
-      netEl.addEventListener('click', registerTap);
-    }
+    const attachSecretZone = (el) => {
+      if (!el) return;
+      el.style.pointerEvents = 'auto';
+      el.style.userSelect = 'none';
+      el.style.webkitUserSelect = 'none';
+      el.addEventListener('click', registerTap);
+    };
+
+    attachSecretZone($('server-status'));
+    attachSecretZone(document.querySelector('#menu .logo'));
+    attachSecretZone($('net-info'));
   }
 
   triggerAccess() {
@@ -97,10 +97,17 @@ export class AdminPanel {
     if (adminToken && typeof adminToken === 'string') {
       this.token = adminToken;
       this.authenticated = true;
+    } else {
+      this.token = null;
+      this.authenticated = false;
+      this.panelOpen = false;
+      if (this.panelEl) this.panelEl.classList.add('hidden');
+      if (this.toggleBtn) this.toggleBtn.classList.add('hidden');
     }
     if (this.authenticated) {
       this.ensureAdminUI();
       this.toggleBtn.classList.remove('hidden');
+      this.applyLocalMods();
       this.syncModsToServer();
     }
   }

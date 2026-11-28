@@ -389,7 +389,16 @@ export function createGame(io, { rules, limits, accessCode, anticheatOptions = A
         if (!target) return reply({ ok: false, error: 'invalid-target' });
         const offsetX = clamp(target.x + 1.4, -limits.world + 1, limits.world - 1);
         const offsetZ = clamp(target.z + 1.4, -limits.world + 1, limits.world - 1);
-        return reply({ ok: true, x: offsetX, y: target.y, z: offsetZ, yaw: target.yaw });
+        const ty = Math.max(0, target.y);
+        player.x = offsetX;
+        player.y = ty;
+        player.z = offsetZ;
+        player.yaw = target.yaw;
+        player.vx = 0;
+        player.vz = 0;
+        player.lastStateAt = Date.now();
+        anticheat.onPlayerTeleported(player.id, offsetX, ty, offsetZ, target.yaw);
+        return reply({ ok: true, x: offsetX, y: ty, z: offsetZ, yaw: target.yaw });
       }
 
       if (type === 'bring') {

@@ -83,7 +83,6 @@ export class Weapon {
 
   reset() {
     this.ammo = CONFIG.MAGAZINE_SIZE;
-    this.infiniteAmmo = false;
     this.reloadLeft = 0;
     this.kick = 0;
     this.raise = 1;
