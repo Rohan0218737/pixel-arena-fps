@@ -168,19 +168,68 @@ testa. Se un file manca compare una faccina di riserva. I sei PNG inclusi sono a
 
 Usa **Prova offline** per vedere subito il risultato: ogni faccia diventa un manichino.
 
-## Comandi
+## Loadout di Moneta
+
+Moneta usa la pistola normale condivisa con gli altri personaggi. Con **E** usa
+l'unica injection della vita in corso e recupera fino a 20 HP. A vita piena
+l'injection resta disponibile. Con **Q** lancia la moneta dorata, che sale e poi
+torna verso il personaggio. All'impatto ottiene +40% di velocità e riceve il 10%
+di danni in meno dai proiettili per 5 secondi. La ricarica di 20 secondi parte
+dal lancio. Su telefono sono disponibili i pulsanti **Abilità** e **Cura**.
+
+## Loadout di Mesh
+
+Mesh parte con l'**AK-47 verde** (30 colpi, 24 danni al corpo, uno sparo ogni
+180 ms) e un **revolver** (6 colpi, 32 danni al corpo, uno sparo ogni 320 ms).
+Usa la rotella, **1 / 2** o i pulsanti a schermo per cambiare slot. Con l'AK
+equipaggiato, **F** colpisce corpo a corpo con il calcio dell'arma.
+
+Con **Q** Mesh si immobilizza e medita per 3 secondi. Lo scudo lascia passare il
+5% del danno e al termine restituisce il 30% dei danni originali con proiettili
+riflessi. La copertura ferma il rimbalzo. La ricarica è di 20 secondi dal lancio.
+Con **E** usa una sola injection celeste da 30 HP per vita.
+
+## Loadout di DIO
+
+- **1** Minigun. Caricatore da 100, 5 danni a colpo e alta cadenza.
+- **2** Lanciarazzi. Quattro razzi per vita. L'impatto diretto vale 100 danni.
+  L'esplosione infligge 90 danni fino a 1,5 m, 40 fino a 3,5 m e 10 fino a 5,5 m.
+  Gli ostacoli interrompono il razzo e schermano l'area dietro di loro.
+- **3 / 4** Una fumogena e una flashbang per vita. La rotella e i pulsanti touch
+  scorrono tutti e quattro gli slot. Si lancia con il tasto di fuoco.
+- **E** Injection rossa. Ripristina salute e i 100 punti dello scudo balistico.
+- **Q** Sandevistan. +85% alla velocità per 5 secondi e scia viola/celeste.
+  Ricarica di 30 secondi dall'attivazione.
+
+## Schermo intero e personalizzazione
+
+Su mobile il gioco chiede lo schermo intero quando entri in partita. Puoi
+attivarlo anche dal menu iniziale e dalla pausa. Se il browser iPhone
+mantiene le sue barre, apri il sito in Safari e usa **Condividi → Aggiungi
+alla schermata Home → Apri come app web**. Apri il gioco dall'icona nella
+Home. Su Android puoi usare anche **Installa app** dal browser se disponibile.
+Per installare da un altro dispositivo usa un indirizzo HTTPS.
+
+Apri **Personalizza tasti** dal menu iniziale o dalla pausa. Nell'editor Touch
+trascina le levette e i pulsanti sull'anteprima. La posizione si salva
+automaticamente, separatamente per verticale e orizzontale. Nella scheda
+**Tastiera e mouse** seleziona un'azione e premi il nuovo tasto. Per assegnare
+un pulsante del mouse, clicca di nuovo sul comando con quel pulsante.
+Puoi ripristinare le impostazioni predefinite da ciascuna scheda.
+
+## Comandi predefiniti
 
 | Azione | PC | Telefono |
 |---|---|---|
-| Muoversi | `W` `A` `S` `D` o frecce | levetta (metà sinistra dello schermo) |
-| Guardarsi attorno | mouse | trascina sulla metà destra |
+| Muoversi | `W` `A` `S` `D` o frecce | levetta di movimento |
+| Guardarsi attorno | mouse | trascina sul pad di mira o sullo sfondo |
 | Sparare | click sinistro (tenuto = raffica) | pulsante rosso |
 | Saltare | `Spazio` | pulsante ▲ |
 | Correre | `Shift` | levetta fino in fondo |
 | Ricaricare | `R` | pulsante R |
 | Classifica | `Tab` (tenuto) | pulsante # |
 | Audio sì/no | `M` | nel menu di pausa |
-| Pausa | `Esc` | pulsante II |
+| Pausa | `P` o `Esc` | pulsante II |
 
 Nel menu di pausa ogni giocatore regola la propria sensibilità della visuale.
 

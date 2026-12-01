@@ -65,7 +65,11 @@ export class RemotePlayers {
       kills: info.kills || 0,
       deaths: info.deaths || 0,
       hp: info.hp,
+      armor: info.armor ?? 0,
+      sandyUntil: 0,
       alive: info.alive,
+      shieldUntil: 0,
+      meleeUntil: 0,
       avatar: new Avatar(info.name, info.face),
     };
     this.#secrets.set(player, {
@@ -112,6 +116,8 @@ export class RemotePlayers {
     const visible = msg.visible !== false && typeof msg.x === 'number';
     player.alive = true;
     player.hp = msg.hp;
+    player.armor = msg.armor ?? 0;
+    player.sandyUntil = 0;
     st.x = visible ? msg.x : 0;
     st.y = visible ? msg.y : -999;
     st.z = visible ? msg.z : 0;
@@ -142,6 +148,32 @@ export class RemotePlayers {
     player.avatar.die();
   }
 
+  dodge(id, anchor, side, duck) {
+    const player = this.players.get(id);
+    const st = player && this.#secrets.get(player);
+    if (!player?.alive || !st?.visible) return;
+    Object.assign(player.avatar, { dodgeUntil: performance.now() + 230, dodgeSide: side, dodgeDuck: duck });
+    if (!anchor) return;
+    [st.x, st.y, st.z] = anchor;
+    st.buffer.length = 0;
+    player.avatar.setPose(st.x, st.y, st.z, st.yaw, st.pitch);
+  }
+
+  ragdoll({ id, from, anchor, full, duration, direction, flight }) {
+    const player = this.players.get(id);
+    const st = player && this.#secrets.get(player);
+    if (!player?.alive || !st?.visible) return;
+    const avatar = player.avatar;
+    avatar.ragdoll = {
+      from: avatar.root.position.clone().fromArray(from),
+      to: avatar.root.position.clone().fromArray(anchor),
+      start: performance.now(), duration, flight, full, side: Math.sign(direction[0]) || 1,
+    };
+    if (full) return;
+    [st.x, st.y, st.z] = anchor;
+    st.buffer.length = 0;
+  }
+
   onSnapshot(snapshot) {
     const sample = performance.now() - snapshot.t;
     if (this.timeOffset === null || Math.abs(sample - this.timeOffset) > 1000) this.timeOffset = sample;
@@ -149,12 +181,20 @@ export class RemotePlayers {
 
     const visibleIds = new Set();
 
-    for (const [id, x, y, z, yaw, pitch] of snapshot.p || []) {
+    for (const [id, x, y, z, yaw, pitch, , shieldLeft = 0, slot = 0, sandyLeft = 0, drinkLeft = 0, puffVisible = false] of snapshot.p || []) {
       const player = this.players.get(id);
       const st = player && this.#secrets.get(player);
       if (!player || !st || !player.alive) continue;
 
       visibleIds.add(id);
+      player.puffUntil = puffVisible ? performance.now() + 180 : 0;
+      player.shieldUntil = performance.now() + shieldLeft;
+      player.sandyUntil = performance.now() + sandyLeft;
+      if (drinkLeft > 0) {
+        player.avatar.drinkDuration = 2000;
+        player.avatar.drinkUntil = performance.now() + drinkLeft;
+      }
+      if (player.avatar.weaponSlot !== slot) player.avatar.setWeaponSlot(slot);
       if (!st.visible) {
         st.visible = true;
         st.x = x;
@@ -198,7 +238,7 @@ export class RemotePlayers {
     player.avatar.setOccluded(true, this.scene);
   }
 
-  update(dt) {
+  update(dt, now, meleeMs = 420) {
     const renderTime =
       this.timeOffset === null ? 0 : performance.now() - this.timeOffset - CONFIG.INTERPOLATION_DELAY;
 
@@ -216,6 +256,9 @@ export class RemotePlayers {
         player.avatar.setPose(st.x, st.y, st.z, st.yaw, st.pitch);
       }
       player.avatar.update(dt, player.alive && st.visible ? st.speed : 0);
+      const shielding = player.alive && st.visible && player.shieldUntil > now;
+      player.avatar.setMeditation(shielding, now);
+      if (!shielding && !player.avatar.ragdoll) player.avatar.swingWeapon(player.meleeUntil - now, meleeMs);
     }
   }
 
@@ -263,12 +306,16 @@ export class RemotePlayers {
    */
   hitTest(px, py, pz, dx, dy, dz) {
     let best = null;
+    const now = performance.now();
     for (const player of this.players.values()) {
       const st = this.#secrets.get(player);
       if (!player.alive || !st || !st.visible) continue;
       const body = segmentVsCylinder(px, py, pz, dx, dy, dz, st.x, st.z, BODY_RADIUS, st.y, st.y + BODY_TOP);
       const head = segmentVsCylinder(px, py, pz, dx, dy, dz, st.x, st.z, HEAD_RADIUS, st.y + BODY_TOP, st.y + HEAD_TOP);
-      const t = Math.min(body, head);
+      const shield = player.shieldUntil > now
+        ? segmentVsCylinder(px, py, pz, dx, dy, dz, st.x, st.z, 1.12, st.y - 0.05, st.y + 1.83)
+        : Infinity;
+      const t = Math.min(body, head, shield);
       if (t === Infinity || (best && t >= best.t)) continue;
       best = { t, player, head: head < body };
     }

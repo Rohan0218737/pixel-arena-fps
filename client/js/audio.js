@@ -78,6 +78,39 @@ export class Sfx {
     this.noise({ frequency: 2200, duration: 0.07, volume: 0.22 * loudness });
   }
 
+  phoneBuzz() {
+    for (const delay of [0, .23, .46]) this.noise({ frequency: 112, duration: .14, volume: .4, delay });
+  }
+
+  flame() {
+    this.noise({ frequency: 560, duration: .22, volume: .09 });
+  }
+
+  heavyShot(sniper, loudness = 1) {
+    if (loudness <= 0) return;
+    this.noise({ frequency: sniper ? 1250 : 2100, duration: sniper ? .34 : .19, volume: loudness * (sniper ? .58 : .36) });
+    this.noise({ frequency: sniper ? 185 : 285, duration: sniper ? .32 : .14, volume: loudness * .37 });
+  }
+
+  sandevistan() {
+    this.tone({ type: 'triangle', from: 228, to: 1680, duration: 0.27, volume: 0.18 });
+    this.tone({ type: 'sine', from: 98, to: 34, duration: 0.55, volume: 0.24, delay: 0.11 });
+    this.noise({ frequency: 2950, duration: 0.24, volume: 0.095, delay: 0.08 });
+  }
+
+  impact(kind, loudness) {
+    const rocket = kind === 'rocket';
+    this.noise({ frequency: rocket ? 190 : 4800, duration: rocket ? 0.71 : 0.24, volume: 0.30 * loudness });
+    if (rocket) this.tone({ type: 'sine', from: 103, to: 28, duration: 0.57, volume: 0.31 * loudness });
+  }
+
+  launch(kind) {
+    if (kind === 'rocket') {
+      this.noise({ frequency: 570, duration: 0.26, volume: 0.23 });
+      this.tone({ type: 'triangle', from: 105, to: 310, duration: 0.31, volume: 0.19 });
+    } else this.noise({ frequency: 2100, duration: 0.10, volume: 0.12 });
+  }
+
   hit(head) {
     this.tone({ type: 'triangle', from: head ? 1900 : 1300, duration: 0.06, volume: 0.3 });
     if (head) this.tone({ type: 'triangle', from: 2500, duration: 0.08, volume: 0.25, delay: 0.06 });

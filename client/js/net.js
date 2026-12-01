@@ -2,8 +2,9 @@
 
 import { io } from 'socket.io-client';
 import { CONFIG } from './config.js';
+import { ClientIntegrity } from './integrity.js';
 
-const SERVER_EVENTS = ['hello', 'lobby', 'playerJoined', 'playerLeft', 'snap', 'shot', 'damaged', 'died', 'spawned', 'kicked', 'state:corrected', 'weapon:sync', 'admin:teleport', 'admin:healed', 'admin:announce'];
+const SERVER_EVENTS = ['hello', 'lobby', 'playerJoined', 'playerLeft', 'snap', 'shot', 'damaged', 'died', 'spawned', 'kicked', 'state:corrected', 'weapon:sync', 'loadout:sync', 'dio:impact', 'dio:blind', 'mesh:melee', 'mesh:bounce', 'dih:drink', 'dih:impact', 'dih:dodge', 'barattolo:ragdoll', 'ble:state', 'abzu:blast', 'healed', 'admin:teleport', 'admin:healed', 'admin:announce'];
 const PING_EVERY = 2000;
 
 const round3 = (value) => Math.round(value * 1000) / 1000;
@@ -30,6 +31,7 @@ export class Network {
     this.connected = false;
     this.ping = 0;
     this.handlers = new Map();
+    this.integrity = new ClientIntegrity();
   }
 
   on(event, handler) {
@@ -69,6 +71,7 @@ export class Network {
 
     setInterval(() => {
       if (!this.connected) return;
+      this.integrity.scan(this);
       const sentAt = performance.now();
       socket.timeout(4000).emit('latency', (error) => {
         if (!error) this.ping = Math.round(performance.now() - sentAt);
@@ -102,27 +105,35 @@ export class Network {
   }
 
   /** Posizione e sguardo: "volatile" perché conta solo l'ultimo valore. */
-  state(x, y, z, yaw, pitch) {
+  state(player) {
     if (!this.connected) return;
-    this.socket.volatile.emit('state', [round3(x), round3(y), round3(z), round3(yaw), round3(pitch)]);
+    this.socket.volatile.emit('state', this.view(player));
   }
 
-  shoot(shot, origin, direction, player) {
+  view(player) {
     const { x, y, z } = player.position;
+    const view = [round3(x), round3(y), round3(z), round3(player.yaw), round3(player.pitch)];
+    if (player.dodgeSerial) view.push(player.dodgeSerial);
+    return view;
+  }
+
+  shoot(shot, origin, direction, player, slot, right = false) {
     this.send('shoot', {
       s: shot,
       o: [round3(origin.x), round3(origin.y), round3(origin.z)],
       d: [round3(direction.x), round3(direction.y), round3(direction.z)],
-      view: [round3(x), round3(y), round3(z), round3(player.yaw), round3(player.pitch)],
+      view: this.view(player),
+      slot,
+      right,
     });
   }
 
-  reload() {
-    this.send('reload');
+  reload(right = false) {
+    this.send('reload', right);
   }
 
-  hit(shot, target, head) {
-    this.send('hit', { shot, target, head });
+  hit(shot, target, head, pellet) {
+    this.send('hit', { shot, target, head, pellet });
   }
 
   adminAuth(password) {

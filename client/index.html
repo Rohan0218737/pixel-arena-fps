@@ -4,6 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <meta name="robots" content="noindex, nofollow">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="assets/icon-192.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="theme-color" content="#0f1724">
   <title>Pixel Arena · FPS multiplayer</title>
   <meta name="description" content="Sparatutto 3D multiplayer in prima persona con le facce dei compagni.">
@@ -26,13 +30,24 @@
   <!-- ===== Interfaccia di gioco (HUD) ===== -->
   <div id="hud" class="hidden">
     <div id="vignette"></div>
+    <div id="sandevistan-screen"></div>
+    <div id="flash-veil"></div>
+    <div id="dih-nausea"></div>
+    <div id="dih-impact" aria-hidden="true"><i></i></div>
     <div id="damage-arrow"></div>
+    <div id="sniper-scope" aria-hidden="true"><i></i><small>ᛒ Apple TV vicino</small></div>
     <div id="crosshair"><i></i><i></i><i></i><i></i><b></b></div>
     <div id="hitmarker"></div>
 
-    <div id="net-info" class="panel">
-      <span id="hud-ping">offline</span>
-      <span id="hud-players">1 in arena</span>
+    <div id="arena-status">
+      <div id="net-info" class="panel">
+        <span id="hud-ping">offline</span>
+        <span id="hud-players">1 in arena</span>
+      </div>
+      <div id="moneta-loadout" class="panel hidden">
+        <div><kbd data-bind-label="ability">Q</kbd> <span id="skill-name">Moneta</span> <b id="coin-status"></b></div>
+        <div><kbd data-bind-label="injection">E</kbd> Injection <b id="injection-status"></b></div>
+      </div>
     </div>
 
     <div id="score" class="panel">
@@ -43,18 +58,22 @@
     <div id="killfeed"></div>
     <div id="center-msg"></div>
 
+    <div id="equipment">
+    <button id="ble-disarm" type="button" class="hidden" aria-label="Tieni premuto per disattivare">
+      <b>Disattiva</b> <span>F</span><time></time><progress aria-label="Avanzamento disattivazione" max="1" value="0"></progress>
+    </button>
     <div id="health" class="panel">
       <span class="plus">+</span>
       <div class="bar"><div id="health-fill"></div></div>
       <b id="health-text">100</b>
     </div>
 
-    <div id="ammo" class="panel">
-      <b id="ammo-count">12</b>
-      <small>/ <span id="ammo-max">12</span></small>
-      <em id="ammo-hint"></em>
+    <div id="armor" class="panel hidden" aria-label="Scudo balistico">
+      <span>Scudo</span><div class="armor-track"><i id="armor-fill"></i></div><b id="armor-text">100</b>
     </div>
-
+    <div class="guns"><button type="button" id="btn-ak" class="gear-card "><b></b><img alt="" hidden><small></small></button><button type="button" id="btn-revolver" class="gear-card "><b></b><img alt="" hidden><small></small></button></div>
+    <div class="gadgets"><button type="button" id="btn-smoke" class="gear-card gadget"><b></b><img alt="" hidden><small></small></button><button type="button" id="btn-flash" class="gear-card gadget"><b></b><img alt="" hidden><small></small></button></div>
+    </div>
     <div id="death" class="hidden">
       <h2>Eliminato!</h2>
       <p>Ti ha colpito <b id="death-killer"></b></p>
@@ -72,15 +91,21 @@
 
   <!-- ===== Comandi a schermo (solo dispositivi touch) ===== -->
   <div id="touch-ui" class="hidden">
-    <div id="touch-move"><div id="stick-base" class="hidden"><div id="stick-knob"></div></div></div>
     <div id="touch-look"></div>
-    <button id="btn-pause" class="touch-btn small" aria-label="Pausa">II</button>
-    <button id="btn-score" class="touch-btn small" aria-label="Classifica">#</button>
-    <button id="btn-reload" class="touch-btn" aria-label="Ricarica">R</button>
-    <button id="btn-jump" class="touch-btn" aria-label="Salta">&#9650;</button>
-    <button id="btn-fire" class="touch-btn fire" aria-label="Spara">&#9679;</button>
+    <div id="touch-field">
+    <div id="touch-move" class="layout-node control-move" aria-label="Levetta di movimento"><span id="stick-knob"></span></div>
+    <div id="touch-aim" class="layout-node control-aim" aria-label="Area mira">◎</div>
+    <button id="btn-pause" class="layout-node control-pause touch-btn small" aria-label="Pausa"><svg viewBox="0 0 20 20" aria-hidden="true"><path fill="currentColor" d="M4 3h4v14H4z M12 3h4v14h-4z"/></svg></button>
+    <button id="btn-score" class="layout-node control-scoreboard touch-btn small" aria-label="Classifica"><svg viewBox="0 0 20 20" aria-hidden="true"><path fill="currentColor" d="M2 10h4v7H2z M8 4h4v13H8z M14 8h4v9h-4z"/></svg></button>
+    <button id="btn-reload" class="layout-node control-reload touch-btn" aria-label="Ricarica"><svg viewBox="0 0 20 20" aria-hidden="true"><path fill="currentColor" d="M3 7V5h2V3h8v2h2V2h3v8h-8V7h3V6H7v1H6v4H3z M4 13h3v2h6v-2h3v3h-2v2H6v-2H4z"/></svg></button>
+    <button id="btn-jump" class="layout-node control-jump touch-btn" aria-label="Salta"><svg viewBox="0 0 20 20" aria-hidden="true"><path fill="currentColor" d="M8 17V9H3l7-7 7 7h-5v8z"/></svg></button>
+    <button id="btn-coin" class="layout-node control-ability touch-btn small hidden" aria-label="Attiva abilità"><svg viewBox="0 0 20 20" aria-hidden="true"><path fill="currentColor" d="M4 2l4 3 2-5 2 5 5-4-2 8H6z M7 10h6v3H7z M5 14h10l3 4h-4l-1-2v4H7v-4l-1 2H2z"/></svg></button>
+    <button id="btn-injection" class="layout-node control-injection touch-btn small hidden" aria-label="Usa injection"><svg viewBox="0 0 20 20" aria-hidden="true"><path fill="currentColor" d="M7 2h6v5h5v6h-5v5H7v-5H2V7h5z"/></svg></button>
+    <button type="button" id="btn-melee" aria-label="Attacco corpo a corpo" class="layout-node control-melee">Melee</button>
+    <button id="btn-ads" class="layout-node touch-btn hidden" aria-label="Mira">◎</button>
+    <button id="btn-fire" class="layout-node control-fire touch-btn fire" aria-label="Spara"><svg viewBox="0 0 20 20" aria-hidden="true"><path fill="currentColor" d="M8 1h4v4H8z M1 8h4v4H1z M15 8h4v4h-4z M8 15h4v4H8z M5 5h3v3H5z M12 5h3v3h-3z M5 12h3v3H5z M12 12h3v3h-3z M9 9h2v2H9z"/></svg></button>
+    </div>
   </div>
-  <div id="rotate-hint">Ruota il telefono in orizzontale per giocare meglio</div>
 
   <!-- ===== Menu iniziale ===== -->
   <section id="menu" class="overlay">
@@ -119,22 +144,24 @@
       <div class="actions">
         <button id="btn-play" class="btn primary" disabled>Entra nell'arena</button>
         <button id="btn-offline" class="btn">Prova offline</button>
+        <button id="menu-controls-settings" class="btn">Personalizza tasti</button>
+        <button id="menu-fullscreen" class="btn" hidden>Schermo intero</button>
       </div>
 
       <ul class="help desktop-only">
-        <li><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> muovi</li>
+        <li><kbd data-bind-label="forward">W</kbd><kbd data-bind-label="left">A</kbd><kbd data-bind-label="back">S</kbd><kbd data-bind-label="right">D</kbd> muovi</li>
         <li><kbd>Mouse</kbd> mira</li>
-        <li><kbd>Click sx</kbd> spara</li>
-        <li><kbd>Spazio</kbd> salta</li>
-        <li><kbd>Shift</kbd> corri</li>
-        <li><kbd>R</kbd> ricarica</li>
-        <li><kbd>Tab</kbd> classifica</li>
-        <li><kbd>M</kbd> audio</li>
-        <li><kbd>Esc</kbd> pausa</li>
+        <li><kbd data-bind-label="fire">Click sx</kbd> spara</li>
+        <li><kbd data-bind-label="jump">Spazio</kbd> salta</li>
+        <li><kbd data-bind-label="sprint">Shift</kbd> corri</li>
+        <li><kbd data-bind-label="reload">R</kbd> ricarica</li>
+        <li><kbd data-bind-label="scoreboard">Tab</kbd> classifica</li>
+        <li><kbd data-bind-label="mute">M</kbd> audio</li>
+        <li><kbd data-bind-label="pause">P</kbd> pausa</li>
       </ul>
       <ul class="help touch-only">
-        <li>Metà sinistra: levetta di movimento</li>
-        <li>Metà destra: trascina per mirare</li>
+        <li>Levetta per muoverti</li>
+        <li>Trascina per mirare</li>
         <li>Pulsanti: spara, salta, ricarica</li>
       </ul>
       </div>
@@ -153,11 +180,43 @@
       </label>
       <div class="actions column">
         <button id="btn-resume" class="btn primary">Riprendi</button>
+        <button id="pause-controls-settings" class="btn">Personalizza tasti</button>
+        <button id="pause-fullscreen" class="btn" hidden>Schermo intero</button>
         <button id="btn-mute" class="btn">Audio: attivo</button>
         <button id="btn-leave" class="btn danger">Esci al menu</button>
       </div>
     </div>
   </section>
+
+  <p id="fullscreen-tip" hidden role="status"></p>
+
+  <dialog id="control-settings" aria-labelledby="controls-title">
+    <header class="controls-header">
+      <h2 id="controls-title">Personalizza tasti</h2>
+      <button type="button" id="controls-close" class="btn">Chiudi</button>
+    </header>
+    <nav class="controls-tabs" aria-label="Tipo di comandi">
+      <button type="button" id="controls-touch-tab" aria-pressed="false">Touch</button>
+      <button type="button" id="controls-keyboard-tab" aria-pressed="false">Tastiera e mouse</button>
+    </nav>
+    <section id="touch-settings" hidden>
+      <div class="controls-tools">
+        <div class="controls-tabs" aria-label="Orientamento">
+          <button type="button" id="layout-portrait" aria-pressed="false">Verticale</button>
+          <button type="button" id="layout-landscape" aria-pressed="false">Orizzontale</button>
+        </div>
+        <button type="button" id="layout-reset" class="btn">Ripristina layout</button>
+      </div>
+      <p class="controls-hint">Trascina i comandi nella posizione che preferisci. Il layout si salva subito.</p>
+      <div id="touch-layout-preview" aria-label="Anteprima del layout touch"></div>
+    </section>
+    <section id="keyboard-settings" hidden>
+      <p class="controls-hint">Seleziona un comando e premi il nuovo tasto.</p>
+      <p id="binding-status" role="status"></p>
+      <div id="bindings-list"></div>
+      <button type="button" id="bindings-reset" class="btn">Ripristina tasti</button>
+    </section>
+  </dialog>
 
   <!-- ===== Connessione persa ===== -->
   <section id="netlost" class="overlay hidden">

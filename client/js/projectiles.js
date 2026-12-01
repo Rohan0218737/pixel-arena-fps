@@ -31,6 +31,7 @@ export class Projectiles {
         depthWrite: false,
       });
     this.style = {
+      sniper: { core: new THREE.MeshBasicMaterial({ color: 0xeecdff }), glow: glow(0xa350f3), spark: 0xbc83f3 },
       local: { core: new THREE.MeshBasicMaterial({ color: 0xfff6b0 }), glow: glow(0xffc21c), spark: 0xffe27a },
       remote: { core: new THREE.MeshBasicMaterial({ color: 0xffd9c2 }), glow: glow(0xff5a1f), spark: 0xffa15c },
     };
@@ -56,11 +57,14 @@ export class Projectiles {
     };
   }
 
-  spawn(origin, direction, { owner, shot, local, speed, life }) {
+  spawn(origin, direction, { owner, shot, local, speed, life, weapon, pellet = 0, aimed = false, sniper = false, hand }) {
     const item = this.pool.pop() || this.create();
     item.owner = owner;
     item.shot = shot;
+    item.pellet = pellet;
     item.local = local;
+    item.sniper = sniper;
+    item.weapon = weapon;
     item.speed = speed;
     item.life = life;
     item.age = 0;
@@ -70,12 +74,13 @@ export class Projectiles {
     // La traiettoria parte dagli occhi (dove punta il mirino), ma il disegno parte
     // dalla canna dell'arma, in basso a destra, e converge in pochi metri.
     side.crossVectors(item.direction, UP).normalize();
-    item.offset.copy(side).multiplyScalar(0.2).addScaledVector(UP, -0.17);
+    item.offset.copy(side).multiplyScalar(hand === undefined ? (aimed ? 0 : .2) : hand ? .22 : -.22).addScaledVector(UP, aimed ? -0.06 : -0.17);
 
-    const style = local ? this.style.local : this.style.remote;
+    const style = sniper ? this.style.sniper : local ? this.style.local : this.style.remote;
     item.mesh.material = style.core;
     item.glow.material = style.glow;
     item.mesh.quaternion.setFromUnitVectors(FORWARD, item.direction);
+    item.mesh.scale.set(1, 1, sniper ? 3.8 : 1);
     item.mesh.visible = true;
     this.place(item);
     this.active.push(item);
@@ -95,10 +100,10 @@ export class Projectiles {
   }
 
   /** Il server ha confermato che questo proiettile ha colpito: restituisce dov'era. */
-  removeShot(owner, shot) {
+  removeShot(owner, shot, pellet = 0) {
     for (let i = 0; i < this.active.length; i++) {
       const item = this.active[i];
-      if (item.owner !== owner || item.shot !== shot) continue;
+      if (item.owner !== owner || item.shot !== shot || item.pellet !== pellet) continue;
       const position = item.position.clone();
       this.release(i);
       return position;
@@ -115,7 +120,7 @@ export class Projectiles {
     for (let i = this.active.length - 1; i >= 0; i--) {
       const item = this.active[i];
       const p = item.position;
-      const step = item.speed * dt;
+      const step = item.speed * Math.min(dt, item.life - item.age);
       const dx = item.direction.x * step;
       const dy = item.direction.y * step;
       const dz = item.direction.z * step;
@@ -133,14 +138,21 @@ export class Projectiles {
         }
       }
 
+      if (item.sniper) {
+        for (const time of [.22, .68]) {
+          if (time > t) break;
+          impact.set(p.x + dx * time, p.y + dy * time, p.z + dz * time);
+          this.effects.burst(impact, 0xb77df0, 1, .32, .045);
+        }
+      }
       if (t <= 1) {
         impact.set(p.x + dx * t, p.y + dy * t, p.z + dz * t);
         const shot = item.shot;
-        const spark = (item.local ? this.style.local : this.style.remote).spark;
+        const spark = (item.sniper ? this.style.sniper : item.local ? this.style.local : this.style.remote).spark;
         // Prima si libera il proiettile, poi si avvisa: chi riceve l'avviso può a sua
         // volta rimuovere proiettili, e l'elenco deve essere già coerente.
         this.release(i);
-        if (victim) onLocalHit(victim.player, victim.head, shot, impact);
+        if (victim) onLocalHit(victim.player, victim.head, shot, impact, item.weapon, item.pellet);
         else this.effects.burst(impact, spark, 6, 2.5, 0.06);
         continue;
       }

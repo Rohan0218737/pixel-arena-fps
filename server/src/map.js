@@ -1,6 +1,6 @@
 // Geometria deterministica dell'arena condivisa con client/js/world.js.
 // Permette al server di validare punti di spawn, collisioni (anti-noclip)
-// e linea di tiro contro muri e ostacoli (anti-wallbang).
+// e linea di tiro contro muri e ostacoli (anti-wallbang e anti-ESP).
 
 export const ARENA_HALF = 32;
 const WALL_HEIGHT = 5;
@@ -207,20 +207,24 @@ export function segmentVsCylinder(px, py, pz, dx, dy, dz, cx, cz, r, minY, maxY)
   return range.min <= range.max ? range.min : Infinity;
 }
 
-/** Restituisce true se un ostacolo solido blocca il segmento tra due punti. */
-export function isLineOfSightBlocked(colliders, ax, ay, az, bx, by, bz) {
+/** Frazione del segmento alla prima collisione con una copertura solida. */
+export function firstSolidHit(colliders, ax, ay, az, bx, by, bz) {
   const dx = bx - ax;
   const dy = by - ay;
   const dz = bz - az;
+  let nearest = Infinity;
   for (const c of colliders) {
     if (!c.solid) continue;
-    const t =
-      c.type === 'box'
-        ? segmentVsBox(ax, ay, az, dx, dy, dz, c)
-        : segmentVsCylinder(ax, ay, az, dx, dy, dz, c.x, c.z, c.r, c.minY, c.maxY);
-    if (t < 1 - 1e-7) return true;
+    const t = c.type === 'box'
+      ? segmentVsBox(ax, ay, az, dx, dy, dz, c)
+      : segmentVsCylinder(ax, ay, az, dx, dy, dz, c.x, c.z, c.r, c.minY, c.maxY);
+    nearest = Math.min(nearest, t);
   }
-  return false;
+  return nearest;
+}
+
+export function isLineOfSightBlocked(colliders, ax, ay, az, bx, by, bz) {
+  return firstSolidHit(colliders, ax, ay, az, bx, by, bz) < 1 - 1e-7;
 }
 
 /** Verifica se il cilindro del giocatore compenetra un ostacolo solido (anti-noclip). */
@@ -272,27 +276,21 @@ export function isSightRayBlocked(colliders, ax, ay, az, bx, by, bz) {
       c.type === 'box'
         ? segmentVsBox(ax, ay, az, dx, dy, dz, c)
         : segmentVsCylinder(ax, ay, az, dx, dy, dz, c.x, c.z, c.r, c.minY, c.maxY);
-    if (t < 0.995) return true;
+    if (t < 0.996) return true;
   }
   return false;
 }
 
 /**
  * Determina se `observer` può realmente vedere `target` senza attraversare muri/ostacoli solidi.
- * Usa raggi multipli (testa, busto, piedi, spalle) + predizione movimento (0.22s)
- * per evitare pop-in dietro gli angoli mantenendo 0 leak dietro i muri.
+ * Zero bypass ravvicinato: anche a 1m dietro un muro, se tutte le linee di vista sono bloccate,
+ * il bersaglio resta completamente occultato lato server (Anti-Wallhack / Anti-ESP).
  */
 export function canObserverSeeTarget(colliders, observer, target) {
   if (!observer || !target || !observer.alive || !target.alive) return false;
 
   const dx = target.x - observer.x;
-  const dy = target.y - observer.y;
   const dz = target.z - observer.z;
-  const distSq = dx * dx + dy * dy + dz * dz;
-
-  // Entro 5m (scontro ravvicinato dietro cassa/angolo) consente transizione fluida
-  if (distSq <= 25.0) return true;
-
   const horizLen = Math.hypot(dx, dz) || 1;
   const perpX = -dz / horizLen;
   const perpZ = dx / horizLen;
@@ -302,24 +300,40 @@ export function canObserverSeeTarget(colliders, observer, target) {
   const tgtVx = target.vx || 0;
   const tgtVz = target.vz || 0;
 
-  // Punti di osservazione (occhi attuali, peek laterale ±0.48m e predizione +0.22s)
   const obsEyeY = observer.y + 1.62;
-  const origins = [
-    [observer.x, obsEyeY, observer.z],
-    [observer.x + perpX * 0.48, obsEyeY, observer.z + perpZ * 0.48],
-    [observer.x - perpX * 0.48, obsEyeY, observer.z - perpZ * 0.48],
-    [observer.x + obsVx * 0.22, obsEyeY, observer.z + obsVz * 0.22],
-  ];
+  const origins = [[observer.x, obsEyeY, observer.z]];
 
-  // Punti campione del bersaglio (testa, busto, piedi, spalle e predizione +0.22s)
+  // Campioni di peek laterale (±0.30m) e predizione (0.12s) solo se non entrano nei muri
+  const obsCandidates = [
+    [observer.x + perpX * 0.30, observer.y, observer.z + perpZ * 0.30],
+    [observer.x - perpX * 0.30, observer.y, observer.z - perpZ * 0.30],
+    [observer.x + obsVx * 0.12, observer.y, observer.z + obsVz * 0.12],
+  ];
+  for (const [cx, cy, cz] of obsCandidates) {
+    if (!isInsideSolidCollider(colliders, cx, cy, cz, 0.2, 1.75)) {
+      origins.push([cx, cy + 1.62, cz]);
+    }
+  }
+
   const targets = [
     [target.x, target.y + 1.82, target.z],
     [target.x, target.y + 1.15, target.z],
-    [target.x, target.y + 0.18, target.z],
-    [target.x + perpX * 0.44, target.y + 1.45, target.z + perpZ * 0.44],
-    [target.x - perpX * 0.44, target.y + 1.45, target.z - perpZ * 0.44],
-    [target.x + tgtVx * 0.22, target.y + 1.65, target.z + tgtVz * 0.22],
+    [target.x, target.y + 0.22, target.z],
   ];
+
+  const tgtSideA = [target.x + perpX * 0.32, target.y, target.z + perpZ * 0.32];
+  const tgtSideB = [target.x - perpX * 0.32, target.y, target.z - perpZ * 0.32];
+  const tgtPred = [target.x + tgtVx * 0.12, target.y, target.z + tgtVz * 0.12];
+
+  if (!isInsideSolidCollider(colliders, tgtSideA[0], tgtSideA[1], tgtSideA[2], 0.2, 1.75)) {
+    targets.push([tgtSideA[0], target.y + 1.45, tgtSideA[2]]);
+  }
+  if (!isInsideSolidCollider(colliders, tgtSideB[0], tgtSideB[1], tgtSideB[2], 0.2, 1.75)) {
+    targets.push([tgtSideB[0], target.y + 1.45, tgtSideB[2]]);
+  }
+  if (!isInsideSolidCollider(colliders, tgtPred[0], tgtPred[1], tgtPred[2], 0.2, 1.75)) {
+    targets.push([tgtPred[0], target.y + 1.62, tgtPred[2]]);
+  }
 
   for (let i = 0; i < origins.length; i++) {
     const [ox, oy, oz] = origins[i];

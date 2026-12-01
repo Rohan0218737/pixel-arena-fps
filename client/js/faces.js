@@ -111,6 +111,12 @@ function extractColors(image) {
   };
 }
 
+function drawDioFace(ctx, image) {
+  // Il PNG ha un ampio margine trasparente sopra il soggetto.
+  const scale = image.width / 433;
+  ctx.drawImage(image, 44 * scale, 106 * scale, 356 * scale, 356 * scale, 0, 0, SIZE, SIZE);
+}
+
 /** Texture della testa per una faccia. Create una volta sola e condivise tra gli avatar. */
 export function getFace(faceId) {
   let face = cache.get(faceId);
@@ -135,11 +141,15 @@ export function getFace(faceId) {
   const redraw = (colors, image) => {
     if (image) {
       drawBlock(canvases.front, colors, HAIR_ROWS);
-      // La foto viene mostrata intera e centrata, senza deformarla.
-      const scale = Math.min(SIZE / image.width, SIZE / image.height);
-      const width = image.width * scale;
-      const height = image.height * scale;
-      canvases.front.getContext('2d').drawImage(image, (SIZE - width) / 2, (SIZE - height) / 2, width, height);
+      const ctx = canvases.front.getContext('2d');
+      if (faceId === 'compagno1') {
+        drawDioFace(ctx, image);
+      } else {
+        const scale = Math.min(SIZE / image.width, SIZE / image.height);
+        const width = image.width * scale;
+        const height = image.height * scale;
+        ctx.drawImage(image, (SIZE - width) / 2, (SIZE - height) / 2, width, height);
+      }
     } else {
       drawFallbackFace(canvases.front, colors);
     }

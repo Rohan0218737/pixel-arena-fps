@@ -70,7 +70,7 @@ export class LocalPlayer {
   }
 
   /** move.x = destra/sinistra, move.z = avanti/indietro, entrambi tra -1 e 1. */
-  update(dt, move, jump, sprint, descend = false) {
+  update(dt, move, jump, sprint, descend = false, speedBuff = 1) {
     const sin = Math.sin(this.yaw);
     const cos = Math.cos(this.yaw);
     let wishX = -sin * move.z + cos * move.x;
@@ -83,7 +83,7 @@ export class LocalPlayer {
 
     const mult = this.adminMods.speedMult || 1;
     const baseTop = sprint && move.z > 0 ? CONFIG.SPRINT_SPEED : CONFIG.WALK_SPEED;
-    const top = baseTop * mult;
+    const top = baseTop * mult * speedBuff;
 
     let targetY = null;
     if (this.adminMods.fly) {

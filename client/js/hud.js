@@ -1,3 +1,4 @@
+import * as THREE from 'three';
 // Interfaccia a schermo: salute, munizioni, mirino, eliminazioni, classifica e avvisi.
 // I testi che arrivano dalla rete (i nomi) passano sempre da textContent, mai da innerHTML.
 
@@ -14,9 +15,6 @@ export class Hud {
     this.el = {
       healthFill: $('health-fill'),
       healthText: $('health-text'),
-      ammoCount: $('ammo-count'),
-      ammoMax: $('ammo-max'),
-      ammoHint: $('ammo-hint'),
       kills: $('score-kills'),
       deaths: $('score-deaths'),
       ping: $('hud-ping'),
@@ -76,12 +74,38 @@ export class Hud {
     this.el.vignette.classList.toggle('low', hp > 0 && fraction <= 0.25);
   }
 
-  setAmmo(ammo, max, reloading) {
-    this.write('ammoMax', this.el.ammoMax, String(max));
-    this.write('ammoHint', this.el.ammoHint, reloading ? 'Ricarica…' : '');
-    if (this.write('ammo', this.el.ammoCount, String(ammo))) {
-      this.el.ammoCount.classList.toggle('low', ammo <= 3);
-    }
+  setArmor(value, max) {
+    $('armor').classList.remove('hidden');
+    if (!this.write('armor', $('armor-text'), String(Math.ceil(value)))) return;
+    $('armor-fill').style.width = `${clamp(value / (max || 1), 0, 1) * 100}%`;
+  }
+
+  setEquipment(weapon) {
+    this.cards ??= ['ak', 'revolver', 'smoke', 'flash'].map(id => $('btn-' + id));
+    this.previews ??= weaponPreviews(weapon.models);
+    this.cards.forEach((card, index) => {
+      const spec = weapon.specs[index];
+      const label = spec?.name ?? ['Primaria', 'Secondaria', 'Gadget', 'Gadget'][index];
+      const img = card.querySelector('img');
+      img.hidden = !spec;
+      if (spec) img.src = this.previews[spec.id];
+      card.disabled = !spec;
+      card.querySelector('b').textContent = label;
+      card.setAttribute('aria-label', spec ? label : label + ' · vuoto');
+      card.setAttribute('aria-pressed', String(index === weapon.slot));
+    });
+    this.updateCounts(weapon);
+  }
+
+  updateCounts(weapon) {
+    this.cards?.forEach((card, index) => {
+      const spec = weapon.specs[index];
+      const magazine = weapon.magazines[index];
+      const count = spec?.dual ? `S ${magazine.ammo}/30 · D ${magazine.right.ammo}/30`
+        : spec ? magazine.ammo + '/' + spec.magazineSize : '—';
+      this.write('slotAmmo' + index, card.lastElementChild,
+        index === weapon.slot && weapon.reloading ? '↻ ' + count : count);
+    });
   }
 
   setScore(kills, deaths) {
@@ -218,4 +242,35 @@ export class Hud {
   setMuted(muted) {
     this.el.mute.textContent = muted ? 'Audio: spento' : 'Audio: attivo';
   }
+}
+
+function weaponPreviews(models) {
+  const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
+  const scene = new THREE.Scene();
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x9baac1, 2));
+  const light = new THREE.DirectionalLight(0xffefcd, 2);
+  light.position.set(2, 4, 3);
+  scene.add(light);
+  const previews = {};
+  for (const [id, original] of Object.entries(models)) {
+    const model = original.clone();
+    model.visible = true;
+    model.rotation.set(0.12, 1.18, 0);
+    scene.add(model);
+    const bounds = new THREE.Box3().setFromObject(model, true);
+    const center = bounds.getCenter(new THREE.Vector3());
+    const size = bounds.getSize(new THREE.Vector3());
+    const aspect = ['smoke', 'flash', 'puff-smoke'].includes(id) ? 1 : 2.7;
+    const half = Math.max(size.y, size.x / aspect) * 0.56;
+    const camera = new THREE.OrthographicCamera(-half * aspect, half * aspect, half, -half, 0.01, 20);
+    camera.position.copy(center);
+    camera.position.z += 5;
+    renderer.setSize(Math.round(80 * aspect), 80);
+    renderer.render(scene, camera);
+    previews[id] = renderer.domElement.toDataURL();
+    scene.remove(model);
+  }
+  renderer.dispose();
+  renderer.forceContextLoss();
+  return previews;
 }

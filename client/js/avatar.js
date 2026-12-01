@@ -1,8 +1,14 @@
+import { makeFlameProp, makeSmg } from './abzu-models.js';
+import { makeBarattoloWeapon } from './barattolo-models.js';
 // Il personaggio standard: stesso identico modello a blocchi per tutti i giocatori.
 // Cambiano solo la faccia sulla testa (la foto del compagno) e il nome sopra la testa.
 
 import * as THREE from 'three';
 import { CONFIG } from './config.js';
+import { makeBottle, makeDihWeapon } from './dih-models.js';
+import { makeDioVest, makeDioWeapon } from './dio-models.js';
+import { makeMeshWeapon } from './mesh-models.js';
+import { makeShield } from './mesh-effects.js';
 import { getFace } from './faces.js';
 import { clamp } from './utils.js';
 
@@ -66,11 +72,90 @@ export class Avatar {
     }
 
     // Arma nella mano destra: il braccio teso in avanti la punta dove guarda il giocatore.
-    this.part(GEOMETRY.gun, gun, 0, -0.74, -0.11, this.armR);
-    this.part(GEOMETRY.gunTip, muzzle, 0, -1.03, -0.11, this.armR);
+    this.pistolParts = [
+      this.part(GEOMETRY.gun, gun, 0, -0.74, -0.11, this.armR),
+      this.part(GEOMETRY.gunTip, muzzle, 0, -1.03, -0.11, this.armR),
+    ];
+    if (faceId === 'compagno1') {
+      this.body.add(makeDioVest());
+      this.dioWeapons = ['minigun', 'launcher', 'smoke', 'flash'].map((id) => {
+        const model = makeDioWeapon(id);
+        model.position.set(0, -0.56, -0.075);
+        model.rotation.x = -Math.PI / 2;
+        model.scale.setScalar(0.72);
+        this.armR.add(model);
+        return model;
+      });
+      this.setWeaponSlot(0);
+    }
+    if (faceId === 'compagno3') {
+      const mount = (model, arm) => {
+        model.position.set(0, -.55, -.075);
+        model.rotation.x = -Math.PI / 2;
+        arm.add(model);
+        return model;
+      };
+      this.abzuWeapons = [
+        [mount(makeSmg(), this.armL), mount(makeSmg(), this.armR)],
+        [mount(makeFlameProp(true), this.armL), mount(makeFlameProp(false), this.armR)],
+        [mount(makeDioWeapon('flash'), this.armR)],
+        [mount(makeDioWeapon('smoke'), this.armR)],
+      ];
+      this.setWeaponSlot(0);
+    }
+    if (faceId === 'compagno2') {
+      this.body.add(makeDioVest());
+      this.barattoloWeapons = ['barrett', 'deagle', 'puff-smoke'].map(id => {
+        const model = makeBarattoloWeapon(id);
+        model.position.set(0, -.56, -.085);
+        model.rotation.x = -Math.PI / 2;
+        model.scale.setScalar(.75);
+        this.armR.add(model);
+        return model;
+      });
+      this.setWeaponSlot(0);
+    }
+    if (faceId === 'compagno5') {
+      this.body.add(makeDioVest(true));
+      this.dihWeapons = ['dih-ar', 'dih-pump', 'flash'].map((id) => {
+        const model = id === 'flash' ? makeDioWeapon(id) : makeDihWeapon(id);
+        model.position.set(0, -.55, -.075);
+        model.rotation.x = -Math.PI / 2;
+        model.scale.setScalar(.73);
+        this.armR.add(model);
+        return model;
+      });
+      this.drinkBottle = makeBottle();
+      this.drinkBottle.position.set(0, -.51, -.10);
+      this.drinkBottle.visible = false;
+      this.armL.add(this.drinkBottle);
+      this.setWeaponSlot(0);
+    }
+    if (faceId === 'compagno4') {
+      this.shield = makeShield();
+      this.root.add(this.shield);
+      this.meshWeapons = ['ak47', 'revolver'].map((id) => {
+        const model = makeMeshWeapon(id);
+        model.position.set(0, -0.51, -0.11);
+        model.rotation.x = -Math.PI / 2;
+        model.scale.setScalar(0.74);
+        this.armR.add(model);
+        return model;
+      });
+      this.setWeaponSlot(0);
+    }
     this.muzzle = this.part(GEOMETRY.flash, flashMaterial, 0, -1.12, -0.11, this.armR);
     this.muzzle.castShadow = false;
     this.muzzle.visible = false;
+    if (this.abzuWeapons) {
+      this.smgFlashUntil = [0, 0];
+      this.smgFlashes = this.abzuWeapons[0].map(gun => {
+        const flash = this.muzzle.clone();
+        flash.position.set(0, .024, -.418);
+        gun.add(flash);
+        return flash;
+      });
+    }
 
     // Testa: la foto sta sulla faccia anteriore del cubo (-Z).
     const face = getFace(faceId).textures;
@@ -108,6 +193,7 @@ export class Avatar {
 
     this.walkPhase = 0;
     this.flashTime = 0;
+    this.coinGlow = false;
     this.muzzleTime = 0;
     this.dead = false;
     this.deadTime = 0;
@@ -170,6 +256,63 @@ export class Avatar {
     this.root.rotation.y = yaw;
     this.head.rotation.x = clamp(pitch, -1.1, 1.1);
     this.armR.rotation.x = Math.PI / 2 + pitch;
+    this.armR.rotation.y = 0;
+    if (!this.shield?.visible) this.armR.rotation.z = 0;
+  }
+
+  setWeaponSlot(slot) {
+    const models = this.meshWeapons ?? this.dioWeapons ?? this.dihWeapons ?? this.barattoloWeapons ?? this.abzuWeapons;
+    if (!models) return;
+    this.weaponSlot = slot;
+    for (const piece of this.pistolParts) piece.visible = false;
+    models.forEach((model, index) => {
+      for (const hand of Array.isArray(model) ? model : [model]) hand.visible = slot === index && !this.shield?.visible;
+    });
+  }
+
+  setMeditation(active, now) {
+    if (!this.shield) return;
+    const changed = this.shield.visible !== active;
+    this.shield.visible = active;
+    if (changed) {
+      this.body.position.y = active ? -0.4 : 0;
+      this.legL.rotation.z = active ? -0.9 : 0;
+      this.legR.rotation.z = active ? 0.9 : 0;
+      this.armL.rotation.z = active ? 0.40 : 0;
+      this.armR.rotation.z = active ? -0.40 : 0;
+      this.setWeaponSlot(this.weaponSlot);
+    }
+    if (!active) return;
+    this.head.rotation.x = 0.20;
+    this.legL.rotation.x = -1.2;
+    this.legR.rotation.x = -1.2;
+    this.armL.rotation.x = 0.82;
+    this.armR.rotation.x = 0.82;
+    this.shield.rotation.y = now / 900;
+    this.shield.scale.setScalar(1 + Math.sin(now / 110) * 0.025);
+  }
+
+  swingWeapon(remaining, duration) {
+    if (!this.meshWeapons || remaining <= 0) return;
+    const swing = Math.sin(Math.PI * Math.min(1, remaining / duration));
+    this.armR.rotation.y = 1.45 * swing;
+    this.armR.rotation.x += 1.0 * swing;
+    this.armR.rotation.z = -0.62 * swing;
+  }
+
+  throwCoin(progress) {
+    const flick = Math.sin(Math.PI * Math.min(1, progress / 0.34));
+    this.armL.rotation.x += flick * 2.35;
+  }
+
+  setCoinGlow(active) {
+    if (this.coinGlow === active) return;
+    this.coinGlow = active;
+    if (this.flashTime <= 0) this.restoreEmissive();
+  }
+
+  restoreEmissive() {
+    for (const material of this.materials) material.emissive.setHex(this.coinGlow ? 0x714109 : 0);
   }
 
   flash() {
@@ -177,7 +320,14 @@ export class Avatar {
     for (const material of this.materials) material.emissive.setHex(0xb01414);
   }
 
-  showMuzzleFlash() {
+  showMuzzleFlash(weapon, right) {
+    if (weapon === 'twin-smg' && this.smgFlashes) {
+      this.smgFlashUntil[Number(Boolean(right))] = performance.now() + 85;
+      return;
+    }
+    if (weapon === 'barrett' || weapon === 'deagle') {
+      this.recoil = weapon === 'barrett' ? 1.05 : .56;
+    }
     this.muzzleTime = 0.06;
     this.muzzle.visible = true;
     this.muzzle.rotation.y = Math.random() * Math.PI;
@@ -196,6 +346,9 @@ export class Avatar {
   }
 
   die() {
+    this.setMeditation(false, 0);
+    this.drinkUntil = this.throwUntil = this.dodgeUntil = 0;
+    if (this.drinkBottle) this.drinkBottle.visible = false;
     this.dead = true;
     this.deadTime = 0;
     this.tag.visible = false;
@@ -203,7 +356,10 @@ export class Avatar {
 
   revive(visible = true, scene = null) {
     this.dead = false;
-    this.body.rotation.x = 0;
+    this.ragdoll = null;
+    this.body.position.z = 0;
+    this.body.rotation.set(0, 0, 0);
+    this.body.position.x = 0;
     this.body.position.y = 0;
     if (visible) {
       if (scene && this.root.parent !== scene) scene.add(this.root);
@@ -216,6 +372,25 @@ export class Avatar {
   }
 
   update(dt, speed) {
+    const doll = this.ragdoll;
+    if (doll) {
+      const phase = Math.min(1, (performance.now() - doll.start) / doll.duration);
+      const travel = doll.flight ? Math.min(1, (performance.now() - doll.start) / doll.flight) : phase;
+      const progress = 1 - (1 - travel) ** 2;
+      this.root.position.lerpVectors(doll.from, doll.to, progress);
+      const lift = Math.sin(travel * Math.PI);
+      this.body.position.y = lift * (doll.full ? 1.15 : .65);
+      const turn = doll.flight ? Math.min(1, travel * 1.45) : doll.full ? Math.min(1, phase * 2.1) : lift;
+      this.body.rotation.set(turn * 1.55, lift * .5, lift * doll.side * .85);
+      this.armL.rotation.x = Math.sin(phase * 13) * lift * 1.5;
+      this.armR.rotation.x = -Math.cos(phase * 11) * lift * 1.3;
+      this.legL.rotation.x = lift * .9;
+      this.legR.rotation.x = -lift * .65;
+      if (phase < 1) return;
+      this.ragdoll = null;
+      this.body.rotation.set(doll.full ? Math.PI / 2 : 0, 0, 0);
+      if (doll.full) this.deadTime = .4;
+    }
     if (this.dead) {
       this.deadTime += dt;
       const k = Math.min(1, this.deadTime / 0.4);
@@ -230,13 +405,45 @@ export class Avatar {
       this.legL.rotation.x = swing;
       this.legR.rotation.x = -swing;
       this.armL.rotation.x = -swing * 0.7;
+      if (this.dihWeapons) {
+        const now = performance.now();
+        const drink = (this.drinkUntil ?? 0) - now;
+        this.drinkBottle.visible = drink > 0;
+        if (drink > 0) {
+          const raise = Math.min(1, (this.drinkDuration - drink) / 190);
+          this.armL.rotation.x = raise * (2.25 + .07 * Math.sin(drink / 80));
+          this.armL.rotation.z = raise * .66;
+        } else {
+          const swing = Math.max(0, ((this.throwUntil ?? 0) - now) / 240);
+          if (swing) this.armL.rotation.x = 3.5 * Math.sqrt(swing);
+          this.armL.rotation.z = .9 * swing;
+        }
+        const dodge = Math.max(0, ((this.dodgeUntil ?? 0) - now) / 230);
+        const lean = Math.sin(dodge * Math.PI) * (this.dodgeSide ?? 0);
+        this.body.rotation.z = lean * .43;
+        this.body.position.x = lean * .18;
+        this.body.position.y = -Math.abs(lean) * (this.dodgeDuck ? .44 : .16);
+      }
     }
 
     if (this.flashTime > 0) {
       this.flashTime -= dt;
-      if (this.flashTime <= 0) for (const material of this.materials) material.emissive.setHex(0);
+      if (this.flashTime <= 0) this.restoreEmissive();
+    }
+    if (this.abzuWeapons && this.weaponSlot < 2) {
+      const base = this.armR.rotation.x;
+      for (const [i, arm] of [this.armL, this.armR].entries()) {
+        const remaining = Math.max(0, this.smgFlashUntil[i] - performance.now());
+        arm.rotation.x = base + remaining / 85 * .25;
+        this.smgFlashes[i].visible = remaining > 37;
+      }
+    }
+    if (this.recoil > .004) {
+      this.armR.rotation.x += this.recoil;
+      this.recoil *= Math.exp(-dt * 12);
     }
     if (this.muzzleTime > 0) {
+      if (this.dioWeapons && this.weaponSlot === 0) this.dioWeapons[0].userData.rotor.rotation.z += dt * 33;
       this.muzzleTime -= dt;
       if (this.muzzleTime <= 0) this.muzzle.visible = false;
     }

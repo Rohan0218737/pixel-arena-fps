@@ -1,18 +1,19 @@
-# Anti-cheat di Pixel Arena
+# Anti-cheat di Pixel Arena (Vanguard-Grade Server Authority)
 
-Il server convalida movimento, munizioni, traiettoria e danni. Un aggiornamento anomalo
-viene scartato o corretto. Le espulsioni automatiche richiedono violazioni ripetute di
-movimento o traffico, così un singolo ritardo di rete non interrompe la partita.
+Il server convalida ogni azione di gioco (movimento, linea di vista, mira, munizioni, traiettoria e danni).
+Nessun dato inviato dal client viene considerato attendibile senza verifica geometrica e comportamentale.
 
-| Controllo | Comportamento |
+| Livello di Protezione | Comportamento |
 | --- | --- |
-| Movimento | Verifica spostamento, velocità su più aggiornamenti, limiti dell’arena, collisioni e tempo in aria. Corregge il client se gli aggiornamenti scartati si ripetono. |
-| Rete irregolare | Assorbe brevi arrivi di pacchetti in blocco. Dopo una pausa senza aggiornamenti il tempo in aria riparte dai nuovi campioni. |
-| Spari | Il server ricava origine e direzione da posizione e mira raccolte nello stesso fotogramma. Blocca duplicati, cadenza eccessiva e spari durante la ricarica. |
-| Danni | Verifica che la traiettoria raggiunga la hitbox senza attraversare ostacoli solidi. Usa la cronologia delle posizioni e il tempo di andata e ritorno misurato dal server. |
-| Visibilità | Ogni giocatore riceve le coordinate dei bersagli visibili, con una breve tolleranza vicino agli angoli. Uno sparo da un giocatore occultato invia solo l’evento audio. |
-| Spawn | Il server seleziona un punto ufficiale della mappa e invia la posizione di partenza al client. |
+| **Anti-Wallhack / Anti-ESP (Zero-Leak)** | Il server calcola il raycasting Line-of-Sight completo prima di inviare ogni snapshot (`snap`). I giocatori occultati dietro muri o casse ricevono coordinate mascherate (`0, -999, 0`), anche a distanza ravvicinata (`< 5m`). |
+| **Anti-Aimbot & Silent-Aim** | Analisi cinematica della mira: rileva snap-back da Silent-Aim (scatto angolare sul bersaglio e ritorno istantaneo all'angolo precedente), flick disumani sulla testa, lock-on robotici consecutivi e tempi di reazione da Triggerbot (`< 55ms`). |
+| **Anti-Speedhack & Swept Anti-Noclip** | Verifica velocità sostenuta (`13 m/s` base + finestre dinamiche autorizzate per Moneta e DIO Sandevistan), penetrazione nei collider e controllo swept del segmento tra due tick per impedire l'attraversamento di muri sottili. |
+| **Anti-Fly & Parabolic Jump** | Controlla altezza massima rispetto al piano d'appoggio e tempo massimo in aria, assorbendo brevi pause di rete senza falsi kick. |
+| **Anti-Wallbang & Hitbox 3D** | Ricostruisce le posizioni passate dei bersagli tramite RTT misurato dal server, verifica che il raggio non attraversi ostacoli solidi e blocca i flood di pacchetti `hit` falsificati. |
+| **Client Integrity Shield** | Blocca `CONFIG` e `OFFLINE_RULES` a runtime (`Object.freeze`) e segnala al server eventuali hook su `WebSocket.prototype.send`, `Math.random` o variabili globali di userscript. |
 
-Il client e il server vanno pubblicati insieme per usare il nuovo formato degli spari.
-Il pannello admin richiede `ADMIN_PASSWORD` sul server. I test automatici si avviano
-con `npm test` dalla cartella `server`.
+## Test automatici
+Dalla cartella `server`:
+```bash
+npm test
+```

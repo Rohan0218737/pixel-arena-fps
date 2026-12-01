@@ -1,115 +1,91 @@
-// Comandi a schermo per telefoni e tablet: levetta a sinistra, mira trascinando a
-// destra, pulsanti per sparare, saltare e ricaricare. Servono soprattutto per provare
-// il gioco dal telefono; l'esperienza completa resta mouse e tastiera.
-
 import { $, clamp } from './utils.js';
 
-const STICK_RADIUS = 56; // pixel di corsa della levetta
-
-// Segue un solo dito per elemento, dal tocco al rilascio.
+// Il pointer capture consente di continuare a usare il controllo oltre il suo bordo.
 function trackPointer(element, { start, move, end }) {
-  let activeId = null;
-  let lastX = 0;
-  let lastY = 0;
-
+  let activeId = null, lastX = 0, lastY = 0;
   element.addEventListener('pointerdown', (event) => {
-    if (activeId !== null) return;
+    if (activeId !== null || event.button !== 0) return;
     activeId = event.pointerId;
     lastX = event.clientX;
     lastY = event.clientY;
-    try {
-      element.setPointerCapture(activeId);
-    } catch {
-      // il dito è già stato sollevato
-    }
+    try { element.setPointerCapture(activeId); } catch { /* dito già sollevato */ }
     event.preventDefault();
-    if (start) start(event);
+    start?.(event);
   });
-
   element.addEventListener('pointermove', (event) => {
     if (event.pointerId !== activeId) return;
-    if (move) move(event, event.clientX - lastX, event.clientY - lastY);
+    move?.(event, event.clientX - lastX, event.clientY - lastY);
     lastX = event.clientX;
     lastY = event.clientY;
   });
-
   const finish = (event) => {
-    if (event.pointerId !== activeId) return;
+    if (event && event.pointerId !== activeId) return;
+    if (activeId === null) return;
+    const id = activeId;
     activeId = null;
-    if (end) end(event);
+    if (element.hasPointerCapture(id)) element.releasePointerCapture(id);
+    end?.();
   };
-  element.addEventListener('pointerup', finish);
-  element.addEventListener('pointercancel', finish);
+  for (const event of ['pointerup', 'pointercancel', 'lostpointercapture']) element.addEventListener(event, finish);
+  return () => finish();
 }
 
 export class TouchControls {
-  constructor(input, { onPause, onReload, onScore }) {
-    const base = $('stick-base');
+  constructor(input, { onPause, onReload, onScore, onCoin, onInjection, onDisarm }) {
+    this.cancel = [];
+    const bind = (id, callbacks) => this.cancel.push(trackPointer($(id), callbacks));
+    const pad = $('touch-move');
     const knob = $('stick-knob');
-    let originX = 0;
-    let originY = 0;
-
+    const aim = $('touch-aim');
     const look = (event, dx, dy) => input.addLook(dx, dy);
 
-    // Levetta: compare dove si appoggia il pollice.
-    trackPointer($('touch-move'), {
-      start: (event) => {
-        originX = event.clientX;
-        originY = event.clientY;
-        base.style.left = `${originX}px`;
-        base.style.top = `${originY}px`;
-        knob.style.transform = '';
-        base.classList.remove('hidden');
-      },
-      move: (event) => {
-        let dx = event.clientX - originX;
-        let dy = event.clientY - originY;
-        const length = Math.hypot(dx, dy);
-        if (length > STICK_RADIUS) {
-          dx = (dx / length) * STICK_RADIUS;
-          dy = (dy / length) * STICK_RADIUS;
-        }
-        knob.style.transform = `translate(${dx}px, ${dy}px)`;
-        input.stick.x = clamp(dx / STICK_RADIUS, -1, 1);
-        input.stick.y = clamp(dy / STICK_RADIUS, -1, 1);
-      },
+    const moveStick = (event) => {
+      const rect = pad.getBoundingClientRect();
+      const range = rect.width * 0.34;
+      const dx = event.clientX - rect.left - rect.width / 2;
+      const dy = event.clientY - rect.top - rect.height / 2;
+      const magnitude = Math.max(range, Math.hypot(dx, dy));
+      if (!magnitude) return;
+      input.stick.x = clamp(dx / magnitude, -1, 1);
+      input.stick.y = clamp(dy / magnitude, -1, 1);
+      knob.style.transform = `translate(${input.stick.x * range}px, ${input.stick.y * range}px)`;
+    };
+    bind('touch-move', {
+      start: moveStick,
+      move: moveStick,
       end: () => {
         input.stick.x = 0;
         input.stick.y = 0;
-        base.classList.add('hidden');
+        knob.style.transform = '';
       },
     });
 
-    trackPointer($('touch-look'), { move: look });
-
-    // Tenendo premuto il pulsante di fuoco si può continuare a mirare trascinando.
-    const fire = $('btn-fire');
-    trackPointer(fire, {
-      start: () => {
-        input.firing = true;
-        fire.classList.add('active');
-      },
+    bind('touch-look', { move: look });
+    bind('touch-aim', {
+      start: () => aim.classList.add('active'),
       move: look,
-      end: () => {
-        input.firing = false;
-        fire.classList.remove('active');
-      },
+      end: () => aim.classList.remove('active'),
     });
 
-    const jump = $('btn-jump');
-    trackPointer(jump, {
-      start: () => {
-        input.touchJump = true;
-        jump.classList.add('active');
-      },
-      end: () => {
-        input.touchJump = false;
-        jump.classList.remove('active');
-      },
+    const hold = (id, action, move) => bind(id, {
+      start: () => { input[action] = true; $(id).classList.add('active'); },
+      move,
+      end: () => { input[action] = false; $(id).classList.remove('active'); },
     });
+    hold('btn-fire', 'firing', look);
+    hold('btn-jump', 'touchJump');
+    hold('btn-ads', 'touchAim');
 
-    trackPointer($('btn-reload'), { start: onReload });
-    trackPointer($('btn-pause'), { start: onPause });
-    trackPointer($('btn-score'), { start: onScore });
+    bind('btn-reload', { start: onReload });
+    // Apri la pausa a tocco concluso: l'overlay non deve ricevere quello stesso click.
+    $('btn-pause').addEventListener('click', onPause);
+    bind('btn-score', { start: onScore });
+    bind('btn-coin', { start: () => onCoin(true), end: () => onCoin(false) });
+    bind('ble-disarm', { start: () => onDisarm(true), end: () => onDisarm(false) });
+    bind('btn-injection', { start: onInjection });
+  }
+
+  release() {
+    for (const cancel of this.cancel) cancel();
   }
 }

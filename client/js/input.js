@@ -8,29 +8,28 @@ const RADIANS_PER_PIXEL = 0.0022;
 const TOUCH_RADIANS_PER_PIXEL = 0.005;
 const SPIKE_PIXELS = 600; // alcuni browser ogni tanto segnalano uno scatto enorme: va scartato
 
-// Tasti usati dal gioco: in partita non devono scorrere la pagina o spostare il focus.
-const GAME_KEYS = new Set([
-  'KeyW', 'KeyA', 'KeyS', 'KeyD',
-  'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight',
-  'Space', 'ShiftLeft', 'ShiftRight', 'ControlLeft', 'KeyC', 'Tab', 'KeyR', 'KeyM',
-]);
-
 export class Input {
-  constructor(canvas) {
+  constructor(canvas, bindings) {
+    this.bindings = bindings;
     this.canvas = canvas;
-    this.touch = window.matchMedia('(pointer: coarse)').matches;
+    this.touch = window.matchMedia('(pointer: coarse)').matches ||
+      (navigator.maxTouchPoints > 0 && /Android|iPhone|iPad|Mobile/.test(navigator.userAgent)) ||
+      (navigator.maxTouchPoints > 1 && navigator.platform === 'MacIntel');
     // Sensibilità scelta dal giocatore nella pausa; all'inizio vale quella di config.js.
     const base = this.touch ? CONFIG.TOUCH_SENSITIVITY : CONFIG.MOUSE_SENSITIVITY;
     this.sensitivity = clamp(Number(storage.get('sensitivity')) || base, 0.2, 3);
     this.capture = false; // true solo durante la partita
     this.locked = false; // puntatore del mouse bloccato sul gioco
-    this.firing = false;
+    this.touchFiring = false;
     this.keys = new Set();
     this.lookX = 0;
     this.lookY = 0;
     this.stick = { x: 0, y: 0 }; // levetta virtuale: x destra, y verso il basso
+    this.touchAim = false;
     this.touchJump = false;
-    this.onKey = () => {};
+    this.onAction = () => {};
+    this.onDisarmKey = () => false;
+    this.blocked = false;
     this.onLockChange = () => {};
     this.onLockError = () => {};
 
@@ -44,12 +43,14 @@ export class Input {
       this.addLook(event.movementX, event.movementY);
     });
     document.addEventListener('mousedown', (event) => {
-      if (this.locked && event.button === 0) this.firing = true;
+      if (this.locked) this.handleKey(event, true, `Mouse${event.button}`);
     });
     document.addEventListener('mouseup', (event) => {
-      if (this.locked && event.button === 0) this.firing = false;
+      if (this.locked) this.handleKey(event, false, `Mouse${event.button}`);
     });
-    canvas.addEventListener('contextmenu', (event) => event.preventDefault());
+    document.addEventListener('contextmenu', (event) => {
+      if (this.locked || event.target === canvas) event.preventDefault();
+    });
 
     document.addEventListener('pointerlockchange', () => {
       this.locked = document.pointerLockElement === canvas;
@@ -59,16 +60,35 @@ export class Input {
     document.addEventListener('pointerlockerror', () => this.onLockError());
   }
 
-  handleKey(event, down) {
-    if (!this.capture) return;
-    if (GAME_KEYS.has(event.code)) event.preventDefault();
-    if (down) {
-      if (event.repeat) return;
-      this.keys.add(event.code);
-    } else {
-      this.keys.delete(event.code);
+  handleKey(event, down, code = event.code) {
+    if (!this.capture || this.blocked || (!this.touch && !this.locked)) return;
+    if (code === 'KeyF' && this.onDisarmKey(down, event.repeat)) {
+      event.preventDefault();
+      return;
     }
-    this.onKey(event.code, down);
+    const action = this.bindings.action(code);
+    if (!action) return;
+    event.preventDefault();
+    if (down && event.repeat) return;
+    if (down) this.keys.add(code);
+    else this.keys.delete(code);
+    if (down || !this.held(action)) this.onAction(action, down);
+  }
+
+  held(action) {
+    for (const code of this.keys) {
+      if (this.bindings.action(code) === action) return true;
+    }
+    return false;
+  }
+
+  get firing() { return this.touchFiring || this.held('fire'); }
+
+  set firing(active) {
+    this.touchFiring = active;
+    if (!active) {
+      for (const code of this.keys) if (this.bindings.action(code) === 'fire') this.keys.delete(code);
+    }
   }
 
   /** Blocca il mouse sul gioco. Va chiamato dentro un click o un tasto dell'utente. */
@@ -95,6 +115,7 @@ export class Input {
     this.touchJump = false;
     this.stick.x = 0;
     this.stick.y = 0;
+    this.lookX = this.lookY = 0;
   }
 
   /** Aggiunge allo sguardo uno spostamento in pixel del mouse o del dito. */
@@ -118,26 +139,25 @@ export class Input {
   }
 
   get move() {
-    const keys = this.keys;
     let x = this.stick.x;
     let z = -this.stick.y;
-    if (keys.has('KeyW') || keys.has('ArrowUp')) z += 1;
-    if (keys.has('KeyS') || keys.has('ArrowDown')) z -= 1;
-    if (keys.has('KeyD') || keys.has('ArrowRight')) x += 1;
-    if (keys.has('KeyA') || keys.has('ArrowLeft')) x -= 1;
+    if (this.held('forward')) z += 1;
+    if (this.held('back')) z -= 1;
+    if (this.held('right')) x += 1;
+    if (this.held('left')) x -= 1;
     return { x: clamp(x, -1, 1), z: clamp(z, -1, 1) };
   }
 
   get jump() {
-    return this.touchJump || this.keys.has('Space');
+    return this.touchJump || this.held('jump');
   }
 
   get descend() {
-    return this.keys.has('KeyC') || this.keys.has('ControlLeft');
+    return this.held('descend');
   }
 
   get sprint() {
     // Con la levetta si corre spingendola fino in fondo.
-    return this.keys.has('ShiftLeft') || this.keys.has('ShiftRight') || Math.hypot(this.stick.x, this.stick.y) > 0.95;
+    return this.held('sprint') || Math.hypot(this.stick.x, this.stick.y) > 0.95;
   }
 }
