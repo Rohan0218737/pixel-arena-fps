@@ -510,20 +510,3 @@ test('Abzu can fire both magazines independently and BLE resolves holds and miss
   now += 1850;
   await cleared;
 });
-
-test('automatic respawn chooses a farthest official point without client coordinates', async t => {
-  const { enter, spawnPoints } = await startArena(t);
-  const start = spawnPoints[0];
-  const a = await enter('A', start, 0, 'training');
-  const b = await enter('B', start, 0, 'training');
-  // Nuova sessione della stessa connessione: B non ha ancora uno spawn.
-  b.socket.emit('leave');
-  const join = await b.socket.timeout(1500).emitWithAck('join', {name:'B',face:'training'});
-  assert.equal(join.ok,true);
-  const result = receive(b.socket,'spawned',m => m.id === join.id);
-  b.socket.emit('spawn',null);
-  const pos = await result;
-  const distance = p => (p.x-a.spawn.x)**2 + (p.z-a.spawn.z)**2;
-  assert.ok(spawnPoints.some(p => p.x === pos.x && p.z === pos.z));
-  assert.equal(distance(pos),Math.max(...spawnPoints.map(distance)));
-});

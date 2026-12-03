@@ -28,9 +28,7 @@ export function makeDihWeapon(id) {
     block(gun, steel, .068, .069, .09, 0, .015, -.73);
     block(gun, dark, .10, .105, .25, 0, -.006, .28);
     block(gun, dark, .09, .17, .105, 0, -.12, .11).rotation.x = -.23;
-    const mag = block(gun, steel, .079,.22,.105,0,-.16,-.14);
-    mag.name = 'reload-mag';
-    mag.rotation.x = .22;
+    block(gun, steel, .079, .22, .105, 0, -.16, -.14).rotation.x = .22;
     for (const x of [-.063, .063]) {
       for (const z of [-.31, -.39, -.47]) block(gun, dark, .01, .033, .048, x, .012, z);
     }
@@ -52,11 +50,8 @@ export function makeDihWeapon(id) {
   } else {
     block(gun, steel, .105, .10, .82, 0, .039, -.29);
     block(gun, dark, .052, .057, .64, 0, -.03, -.34);
-    const pump = new THREE.Group();
-    pump.name = 'pump-slide';
-    gun.add(pump);
-    block(pump, wood, .105,.115,.23,0,-.031,-.37);
-    for (const z of [-.45,-.40,-.35,-.30]) block(pump,dark,.11,.075,.011,0,-.038,z);
+    block(gun, wood, .105, .115, .23, 0, -.031, -.37);
+    for (const z of [-.45, -.40, -.35, -.30]) block(gun, dark, .11, .075, .011, 0, -.038, z);
     block(gun, wood, .12, .15, .32, 0, -.046, .25).rotation.x = -.14;
     block(gun, dark, .118, .15, .052, 0, -.071, .41);
   }

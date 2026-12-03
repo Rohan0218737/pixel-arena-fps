@@ -192,9 +192,6 @@ export class Avatar {
     this.drawTag();
 
     this.walkPhase = 0;
-    this.gait = 0;
-    this.lastVisualShot = -Infinity;
-    this.pumpPart = this.dihWeapons?.[1]?.getObjectByName('pump-slide');
     this.flashTime = 0;
     this.coinGlow = false;
     this.muzzleTime = 0;
@@ -324,13 +321,13 @@ export class Avatar {
   }
 
   showMuzzleFlash(weapon, right) {
-    this.lastVisualShot = performance.now();
     if (weapon === 'twin-smg' && this.smgFlashes) {
       this.smgFlashUntil[Number(Boolean(right))] = performance.now() + 85;
       return;
     }
-    this.recoil = weapon === 'barrett' ? .78 : weapon === 'dih-pump' ? .55
-      : weapon === 'deagle' || weapon === 'revolver' ? .37 : weapon === 'minigun' ? .08 : .19;
+    if (weapon === 'barrett' || weapon === 'deagle') {
+      this.recoil = weapon === 'barrett' ? 1.05 : .56;
+    }
     this.muzzleTime = 0.06;
     this.muzzle.visible = true;
     this.muzzle.rotation.y = Math.random() * Math.PI;
@@ -402,17 +399,8 @@ export class Avatar {
       this.body.position.y = eased * 0.16;
       if (this.deadTime > 2.4) this.root.visible = false;
     } else {
-      this.gait += (clamp(speed/6,0,1)-this.gait)*(1-Math.exp(-12*dt));
-      const amount = this.gait;
-      this.walkPhase += dt*(2.1+Math.min(speed,15)*1.36)*amount;
-      if (!this.shield?.visible && !this.dihWeapons) {
-        this.body.position.y = Math.abs(Math.cos(this.walkPhase))*.037*amount;
-        this.body.rotation.z = Math.sin(this.walkPhase)*.029*amount;
-      }
-      if (this.pumpPart) {
-        const t = clamp((performance.now()-this.lastVisualShot-85)/310,0,1);
-        this.pumpPart.position.z = .145*Math.sin(Math.PI*t);
-      }
+      const amount = clamp(speed / 6, 0, 1);
+      if (amount > 0.05) this.walkPhase += dt * (4 + speed * 1.4);
       const swing = Math.sin(this.walkPhase) * 0.8 * amount;
       this.legL.rotation.x = swing;
       this.legR.rotation.x = -swing;

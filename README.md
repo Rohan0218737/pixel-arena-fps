@@ -301,15 +301,3 @@ ripubblicare il server. Le regole della prova offline sono in fondo a `client/js
   (dal pacchetto `socket.io-client`) nel client, pacchetto `socket.io` nel server.
 
 I testi delle licenze sono in `client/vendor/`.
-
-## Aggiornamento grafico e di giocabilità
-
-- In pausa, **Risoluzione di gioco** permette di scegliere Automatica, Nitida o Leggera.
-  La modalità automatica cambia la risoluzione interna, non la frequenza degli aggiornamenti di rete.
-- I segni sul terreno indicano ingressi e corsie. Le ombre di contatto rimangono visibili anche su touch.
-- Il salto si attiva alla pressione. Una pressione appena prima dell'atterraggio resta valida per
-  115 ms; dopo il bordo di una piattaforma la tolleranza è di 75 ms. La velocità di salto non cambia.
-- Parti mobili, posa di corsa e rinculo delle armi sono effetti visivi: le traiettorie online
-  continuano a essere calcolate dal server.
-- Il client aggiornato richiede uno spawn automatico. Pubblicare **prima il server**, poi il client.
-  Il server continua ad accettare le richieste di spawn dei client precedenti.

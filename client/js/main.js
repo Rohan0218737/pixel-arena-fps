@@ -29,7 +29,7 @@ import { LocalPlayer } from './player.js';
 import { Projectiles } from './projectiles.js';
 import { RemotePlayers } from './remotes.js';
 import { TouchControls } from './touch.js';
-import { $, clamp, damp, storage, wrapAngle } from './utils.js';
+import { $, wrapAngle } from './utils.js';
 import { Weapon } from './weapon.js';
 import { buildWorld } from './world.js';
 
@@ -62,11 +62,9 @@ class Game {
       antialias: !this.input.touch,
       powerPreference: 'high-performance',
     });
-    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.13;
-    this.renderer.shadowMap.type = THREE.PCFShadowMap;
-    this.setQuality(storage.get('quality', 'auto'), false);
+    this.renderer.setPixelRatio(
+      Math.min(window.devicePixelRatio || 1, this.input.touch ? 1.5 : CONFIG.MAX_PIXEL_RATIO),
+    );
     this.renderer.autoClear = false; // l'arma viene disegnata sopra la scena del mondo
     const shadows = CONFIG.SHADOWS && !this.input.touch;
     this.renderer.shadowMap.enabled = shadows;
@@ -100,7 +98,6 @@ class Game {
       onOffline: (profile) => this.playOffline(profile),
     });
 
-    this.hud.previewRenderer = this.menu.selector.renderer;
     this.mode = 'menu'; // 'menu' | 'online' | 'offline'
     this.rules = OFFLINE_RULES;
     this.me = { id: 0, name: '', face: '', hp: 0, alive: false, kills: 0, deaths: 0 };
@@ -122,9 +119,8 @@ class Game {
     window.addEventListener('resize', () => this.resize());
     window.visualViewport?.addEventListener('resize', () => this.resize());
     this.resize();
-    this.tick = this.frame.bind(this);
     this.net.connect();
-    requestAnimationFrame(this.tick);
+    requestAnimationFrame(() => this.frame());
   }
 
   // ---------------------------------------------------------------- comandi e pulsanti
@@ -218,16 +214,6 @@ class Game {
     $('btn-mute').addEventListener('click', () => this.toggleMute());
     $('btn-leave').addEventListener('click', () => this.leaveToMenu());
     $('btn-netlost-leave').addEventListener('click', () => this.leaveToMenu());
-
-    const quality = $('quality-mode');
-    quality.value = this.quality;
-    quality.addEventListener('change', () => this.setQuality(quality.value));
-    const motion = matchMedia('(prefers-reduced-motion: reduce)');
-    const syncMotion = () => {
-      this.weapon.reduceMotion = this.player.reduceMotion = motion.matches;
-    };
-    syncMotion();
-    motion.addEventListener?.('change', syncMotion);
 
     const slider = $('sensitivity');
     const showSensitivity = () => ($('sensitivity-value').textContent = input.sensitivity.toFixed(1));
@@ -738,11 +724,10 @@ class Game {
   // ---------------------------------------------------------------- ingresso in campo
 
   requestSpawn() {
-    if (this.mode === 'online') {
-      this.net.send('spawn', null);
-      return;
-    }
-    this.offline.spawnLocal(this.pickSpawn());
+    const point = this.pickSpawn();
+    this.player.teleport(point.x, 0, point.z, point.yaw);
+    if (this.mode === 'online') this.net.spawn(point.x, 0, point.z, point.yaw);
+    else this.offline.spawnLocal(point);
   }
 
   // Il punto più lontano dagli avversari vivi (con un pizzico di casualità);
@@ -754,9 +739,7 @@ class Game {
     for (const point of points) {
       let nearest = Infinity;
       for (const other of this.remotes.values()) {
-        if (!other.alive || !other.avatar.root.visible) continue;
-        const p = other.avatar.root.position;
-        nearest = Math.min(nearest, Math.hypot(point.x-p.x, point.z-p.z));
+        if (other.alive) nearest = Math.min(nearest, Math.hypot(point.x - other.x, point.z - other.z));
       }
       if (nearest === Infinity) continue;
       const score = nearest * (0.85 + Math.random() * 0.3);
@@ -805,8 +788,6 @@ class Game {
     this.player.dodgeSerial = 0;
     this.player.teleport(msg.x, msg.y, msg.z, msg.yaw);
     this.player.revive();
-    this.stepDistance = 0;
-    this.groundLastFrame = true;
     this.lastSpreadShot = null;
     this.lastRightShot = null;
     this.weapon.reset();
@@ -871,7 +852,7 @@ class Game {
     const distance = eye.distanceTo(this.camera.position);
     const loudness = Math.max(0, 1 - distance / (sniper ? 105 : HEARING_RANGE));
     if (heavy) this.sfx.heavyShot(sniper, loudness);
-    else this.sfx.fireWeapon(msg.weapon,loudness*.8);
+    else this.sfx.shoot(loudness * .8);
   }
 
   onHealed({ id, hp, armor }) {
@@ -988,49 +969,17 @@ class Game {
 
   // ---------------------------------------------------------------- ciclo di gioco
 
-  setQuality(value, save = true) {
-    this.quality = ['auto','sharp','eco'].includes(value) ? value : 'auto';
-    this.maxDpr = Math.max(.7, Math.min(window.devicePixelRatio || 1,
-      this.input.touch ? 1.5 : CONFIG.MAX_PIXEL_RATIO));
-    this.dpr = this.quality === 'eco' ? Math.min(.88,this.maxDpr) : this.maxDpr;
-    this.renderer.setPixelRatio(this.dpr);
-    this.frameSum = this.frameCount = 0;
-    this.nextTune = 0;
-    if (save) storage.set('quality', this.quality);
-  }
-
-  tuneResolution(ms, now) {
-    if (this.quality !== 'auto' || this.mode === 'menu' ||
-        document.hidden || ms <= 0 || ms > 200) {
-      this.frameSum = this.frameCount = 0;
-      return;
-    }
-    this.frameSum += ms;
-    this.frameCount++;
-    if (this.frameSum < 1400) return;
-    const average = this.frameSum / this.frameCount;
-    this.frameSum = this.frameCount = 0;
-    if (now < this.nextTune) return;
-    const step = average > 22 ? -.15 : average < 17.4 ? .10 : 0;
-    const next = clamp(this.dpr + step, Math.min(.78,this.maxDpr), this.maxDpr);
-    if (Math.abs(next-this.dpr) < .025) return;
-    this.renderer.setPixelRatio(this.dpr = next);
-    this.nextTune = now + (step > 0 ? 6000 : 2500);
-  }
-
-  frame(now) {
-    requestAnimationFrame(this.tick);
-    const ms = Math.max(0, now-this.lastFrame);
+  frame() {
+    requestAnimationFrame(() => this.frame());
+    const now = performance.now();
+    const dt = Math.min(0.1, Math.max(0, (now - this.lastFrame) / 1000));
     this.lastFrame = now;
-    this.tuneResolution(ms,now);
-    this.update(Math.min(.1,ms/1000), now);
+    this.update(dt, now);
     this.render();
   }
 
   update(dt, now) {
     const look = this.input.consumeLook();
-    const jumpPressed = this.input.jumpPressed;
-    this.input.jumpPressed = false;
 
     if (this.mode === 'menu') {
       // Dietro al menu la telecamera gira lentamente attorno all'arena.
@@ -1055,25 +1004,8 @@ class Game {
       const speedBuff = coinPhase < 0 ? this.loadout.config.speedMult ?? 1 : 1;
       if (!shield && !this.localRagdoll && !this.phone.chargeUntil && !this.phone.disarmUntil) {
         this.player.update(dt, active ? this.input.move : IDLE, active && this.input.jump,
-          active && this.input.sprint, active && this.input.descend, speedBuff, active && jumpPressed);
+          active && this.input.sprint, active && this.input.descend, speedBuff);
       }
-      if (active && !shield && !this.player.adminMods.fly) {
-        const p = this.player;
-        const hard = p.position.y > .45 || Math.abs(p.position.x) < 2 ||
-          Math.abs(p.position.z) < 2 || Math.max(Math.abs(p.position.x),Math.abs(p.position.z)) < 9;
-        if (p.onGround && this.groundLastFrame === false) {
-          this.sfx.footstep(hard,true);
-          this.stepDistance = 0;
-        } else if (p.onGround && p.speed > 1) {
-          this.stepDistance = (this.stepDistance || 0) + p.speed*dt;
-          const stride = p.speed > 8 ? 2.65 : 2.25;
-          if (this.stepDistance >= stride) {
-            this.stepDistance %= stride;
-            this.sfx.footstep(hard);
-          }
-        } else this.stepDistance = 0;
-      }
-      this.groundLastFrame = this.player.onGround;
       const spraying = active && !shield && drink < 0 && this.input.firing &&
         this.weapon.spec.id === 'flame' && this.weapon.ammo > 0;
       if (spraying) {
@@ -1101,7 +1033,7 @@ class Game {
       this.player.updateCamera(dt);
       this.updateRagdollView(now);
       this.updateShieldView(shield, now);
-      this.updateAimView(drunk, active, now, dt);
+      this.updateAimView(drunk, active, now);
       this.updateBottles(now);
       this.reflectedShots.update(now);
       this.weapon.update(dt, {
@@ -1266,7 +1198,7 @@ class Game {
       this.nextSendAt = now + 1000 / CONFIG.SEND_RATE;
     }
     if (spec.id === 'deagle') this.sfx.heavyShot(false);
-    else this.sfx.fireWeapon(spec.id);
+    else this.sfx.shoot(spec.id === 'minigun' ? 0.52 : 1);
   }
 
   offlineFlame(origin, direction, spec, shot) {
@@ -1341,7 +1273,7 @@ class Game {
     }
   }
 
-  updateAimView(drunk, active, now, dt = 1/60) {
+  updateAimView(drunk, active, now) {
     const aiming = this.isAiming(active) && this.weapon.ads > .72 && !this.weapon.reloading;
     $('hud').classList.toggle('dih-ads', aiming);
     $('dih-nausea').classList.toggle('show', drunk);
@@ -1364,24 +1296,14 @@ class Game {
     else if (this.weapon.spec.id === 'deagle' && this.me.alive) this.camera.rotation.x += this.weapon.kick * .035;
     const zoom = sniper ? (CONFIG.FOV - 22) * this.weapon.ads : 0;
     const fov = CONFIG.FOV - zoom - (this.weapon.spec.id === 'dih-ar' ? this.weapon.ads * 10 : 0) + (drunk ? Math.sin(t * 4.1) * 9 : 0);
-    const sprint = active && !this.player.reduceMotion && !drunk && !this.weapon.ads
-      ? clamp((this.player.speed-CONFIG.WALK_SPEED)/3,0,1)*3.4 : 0;
-    const goal = fov+sprint;
-    const next = active ? damp(this.camera.fov,goal,15,dt) : goal;
-    const gap = active && !aiming ? Math.round(clamp(
-      this.player.speed*.30 + Math.min(6,this.weapon.kick*2.3) + (this.player.onGround ? 0 : 2),0,10)) : 0;
-    if (this.lastGap !== gap) {
-      this.hud.root.style.setProperty('--aim-gap',gap+'px');
-      this.lastGap = gap;
-    }
-    if (Math.abs(this.camera.fov-next) > .003 || (!active && this.camera.fov !== goal)) {
-      this.camera.fov = next;
+    if (this.camera.fov !== fov) {
+      this.camera.fov = fov;
       this.camera.updateProjectionMatrix();
     }
   }
 
   sendState(now) {
-    if (this.mode !== 'online' || this.reconnecting || !this.me.alive || this.localRagdoll || this.phone.chargeUntil || this.phone.disarmUntil || now < this.nextSendAt) return;
+    if (this.mode !== 'online' || !this.me.alive || this.localRagdoll || this.phone.chargeUntil || this.phone.disarmUntil || now < this.nextSendAt) return;
     this.nextSendAt = now + 1000 / CONFIG.SEND_RATE;
     this.net.state(this.player);
   }

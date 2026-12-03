@@ -44,8 +44,8 @@ export function createTextures() {
 
   return {
     grass: paint(16, (ctx, s) => {
-      noise(ctx, s, '#669651', 28);
-      speckle(ctx, s, ['#86ad60', '#527c46', '#769e50'], 22);
+      noise(ctx, s, '#59a63b', 28);
+      speckle(ctx, s, ['#75c04f', '#448a2f', '#6ab545'], 22);
     }),
 
     dirt: paint(16, (ctx, s) => {
@@ -54,10 +54,10 @@ export function createTextures() {
     }),
 
     bricks: paint(32, (ctx, s) => {
-      noise(ctx, s, '#85929a', 16);
+      noise(ctx, s, '#8d939a', 16);
       for (let row = 0; row < 4; row++) {
         const y = row * 8;
-        ctx.fillStyle = '#566671';
+        ctx.fillStyle = '#646a71';
         ctx.fillRect(0, y, s, 1);
         for (let x = row % 2 ? 8 : 0; x < s; x += 16) ctx.fillRect(x, y, 1, 8);
         ctx.fillStyle = 'rgba(255,255,255,0.12)';
@@ -66,7 +66,7 @@ export function createTextures() {
     }),
 
     tiles: paint(16, (ctx, s) => {
-      noise(ctx, s, '#a6adb0', 12);
+      noise(ctx, s, '#a7adb3', 12);
       ctx.fillStyle = '#7d848b';
       ctx.fillRect(0, 0, s, 1);
       ctx.fillRect(0, 0, 1, s);
@@ -76,7 +76,7 @@ export function createTextures() {
     }),
 
     crate: paint(32, (ctx, s) => {
-      noise(ctx, s, '#bb8751', 18);
+      noise(ctx, s, '#b9843f', 18);
       ctx.fillStyle = 'rgba(70,40,10,0.35)';
       for (let y = 7; y < s; y += 8) ctx.fillRect(0, y, s, 1);
       ctx.fillStyle = '#8a5a26';
@@ -106,7 +106,7 @@ export function createTextures() {
     }),
 
     pine: paint(16, (ctx, s) => {
-      noise(ctx, s, '#386e55', 28);
+      noise(ctx, s, '#2d7245', 28);
       speckle(ctx, s, ['#1f5231', '#1f5231', '#3f8f5a'], 32);
     }),
 

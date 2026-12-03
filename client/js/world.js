@@ -328,13 +328,12 @@ export function buildWorld(scene, { shadows }) {
   addInstances(new THREE.ConeGeometry(1, 1, 7), material.pine, cones);
 
   // ---------- Luci ----------
-  scene.add(new THREE.HemisphereLight(0xe4f3ff, 0x71745b, 1.64));
-  const sun = new THREE.DirectionalLight(0xffdfa8, 2.45);
-  sun.position.set(38, 53, 31);
+  scene.add(new THREE.HemisphereLight(0xdff1ff, 0x5c7a45, 1.7));
+  const sun = new THREE.DirectionalLight(0xfff1d0, 2.3);
+  sun.position.set(45, 70, 30);
   if (shadows) {
     sun.castShadow = true;
-    sun.shadow.mapSize.set(1536, 1536);
-    sun.shadow.radius = 1.4;
+    sun.shadow.mapSize.set(2048, 2048);
     const frustum = ARENA_HALF + 12;
     sun.shadow.camera.left = -frustum;
     sun.shadow.camera.right = frustum;
@@ -348,9 +347,9 @@ export function buildWorld(scene, { shadows }) {
   scene.add(sun);
 
   // ---------- Cielo: cupola sfumata, sole quadrato, nuvole a blocchi ----------
-  const horizon = new THREE.Color(0xffdfb6);
-  const zenith = new THREE.Color(0x418cc8);
-  scene.fog = new THREE.Fog(horizon, 63, 225);
+  const horizon = new THREE.Color(0xcfe9ff);
+  const zenith = new THREE.Color(0x2f7fd8);
+  scene.fog = new THREE.Fog(horizon, 70, 260);
 
   const domeRadius = 500;
   const domeGeometry = new THREE.SphereGeometry(domeRadius, 24, 12);
@@ -402,9 +401,6 @@ export function buildWorld(scene, { shadows }) {
   clouds.receiveShadow = false;
   clouds.frustumCulled = false;
 
-  const orbit = dressArena(scene, spawnPoints, crates, barrels, trunks);
-  let scenicTime = 0;
-
   return {
     colliders,
     spawnPoints,
@@ -415,91 +411,15 @@ export function buildWorld(scene, { shadows }) {
       crystal.rotation.y += dt * 0.9;
       crystal.position.y = 3.5 + Math.sin(performance.now() / 600) * 0.12;
 
-      scenicTime += dt;
-      orbit.position.y = crystal.position.y;
-      orbit.rotation.set(.92, scenicTime * .39, .25);
-      // Le nuvole sono già istanziate: muovere la mesh non riscrive N matrici.
-      clouds.position.set(Math.sin(scenicTime * .025) * 21, 0,
-                          Math.sin(scenicTime * .012) * 6);
+      cloudParts.forEach((part, index) => {
+        part.x += dt * 1.6;
+        if (part.x > 300) part.x -= 600;
+        dummy.position.set(part.x, part.y, part.z);
+        dummy.scale.set(part.sx, part.sy, part.sz);
+        dummy.updateMatrix();
+        clouds.setMatrixAt(index, dummy.matrix);
+      });
+      clouds.instanceMatrix.needsUpdate = true;
     },
   };
-}
-
-// Dettagli visivi privi di collisioni. Due batch per i segni a terra e le ombre.
-function dressArena(scene, spawns, crates, barrels, trunks) {
-  const quad = new THREE.PlaneGeometry(1, 1);
-  const transform = new THREE.Object3D();
-  transform.rotation.x = -Math.PI / 2;
-  const tint = new THREE.Color();
-  const marks = [];
-  const mark = (x, z, w, d, color, y = .027) => marks.push([x, z, w, d, color, y]);
-  const ivory = 0xe7d5ac, amber = 0xf9bb57, teal = 0x88d4d0;
-
-  // Ogni ingresso ha quattro angoli dipinti: si legge anche senza ombre dinamiche.
-  for (const [index, p] of spawns.entries()) {
-    const color = index % 2 ? amber : teal;
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-      mark(p.x + sx * .86, p.z + sz * 1.12, .58, .10, color);
-      mark(p.x + sx * 1.10, p.z + sz * .86, .10, .58, color);
-    }
-  }
-  for (let d = 10.5; d < 30; d += 2.3) {
-    for (const sign of [-1, 1]) for (const edge of [-1.63, 1.63]) {
-      mark(edge, sign*d, .11, .86, ivory);
-      mark(sign*d, edge, .86, .11, ivory);
-    }
-  }
-  for (const s of [-1, 1]) {
-    mark(s * 1.82, 0, .095, 3.65, amber, 2.012);
-    mark(0, s * 1.82, 3.65, .095, amber, 2.012);
-  }
-
-  function batch(rows, material) {
-    const mesh = new THREE.InstancedMesh(quad, material, rows.length);
-    rows.forEach(([x,z,w,d,color,y], i) => {
-      transform.position.set(x,y,z);
-      transform.scale.set(w,d,1);
-      transform.updateMatrix();
-      mesh.setMatrixAt(i, transform.matrix);
-      if (color !== null) mesh.setColorAt(i, tint.setHex(color));
-    });
-    mesh.computeBoundingSphere();
-    scene.add(mesh);
-    return mesh;
-  }
-  batch(marks, new THREE.MeshBasicMaterial({
-    polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2
-  }));
-
-  const canvas = Object.assign(document.createElement('canvas'), { width: 64, height: 64 });
-  const ctx = canvas.getContext('2d');
-  const gradient = ctx.createRadialGradient(32,32,3,32,32,32);
-  gradient.addColorStop(0, 'rgba(29,31,38,.55)');
-  gradient.addColorStop(.52, 'rgba(29,31,38,.26)');
-  gradient.addColorStop(1, 'rgba(29,31,38,0)');
-  ctx.fillStyle = gradient;
-  ctx.fillRect(0,0,64,64);
-  const shadowMap = new THREE.CanvasTexture(canvas);
-  shadowMap.colorSpace = THREE.SRGBColorSpace;
-  const shadows = [];
-  for (const [items, scale] of [[crates,1.9],[barrels,3.3],[trunks,7.8]]) {
-    for (const p of items) {
-      if (Math.abs(p.x)>32 || Math.abs(p.z)>32) continue;
-      shadows.push([p.x+.12,p.z+.08,p.sx*scale,p.sz*scale,null,.018]);
-    }
-  }
-  batch(shadows, new THREE.MeshBasicMaterial({
-    map: shadowMap, transparent: true, depthWrite: false,
-    polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1
-  }));
-
-  const orbit = new THREE.Group();
-  const ring = new THREE.Mesh(new THREE.TorusGeometry(.86,.018,4,32),
-    new THREE.MeshBasicMaterial({ color: amber }));
-  const ring2 = new THREE.Mesh(new THREE.TorusGeometry(1.01,.012,4,32),
-    new THREE.MeshBasicMaterial({ color: teal }));
-  ring2.rotation.x = 1.28;
-  orbit.add(ring,ring2);
-  scene.add(orbit);
-  return orbit;
 }

@@ -57,6 +57,7 @@ export class AntiCheat {
       maxOriginDrift: options.maxOriginDrift ?? 0.65,
 
       // Anti-ESP & Hitbox / Balistica
+      visibilityLingerMs: options.visibilityLingerMs ?? 180,
       bodyHitMargin: options.bodyHitMargin ?? 0.26,
       headHitMargin: options.headHitMargin ?? 0.20,
       maxLagRewindMs: options.maxLagRewindMs ?? 420,
@@ -210,6 +211,10 @@ export class AntiCheat {
       return true;
     }
 
+    if (entry && entry.lastSeenAt > 0 && now - entry.lastSeenAt <= this.thresholds.visibilityLingerMs) {
+      return true;
+    }
+
     this.metrics.culledPositions++;
     return false;
   }
@@ -352,11 +357,29 @@ export class AntiCheat {
       const dtSec = Math.max(0.012, (now - prev.t) / 1000);
       const deltaRad = angularDistance(prev.yaw, prev.pitch, yaw, pitch);
       const rateRad = deltaRad / dtSec;
-      st.pendingSnapShot =
-        deltaRad >= this.thresholds.silentAimMinSnapRad && now-prev.t <= 160
-          ? {t:now, preYaw:prev.yaw, prePitch:prev.pitch, shotYaw:yaw, shotPitch:pitch,
-             hitConfirmed:false, deltaRad, rateRad}
-          : null;
+      if (deltaRad >= this.thresholds.silentAimMinSnapRad && now - prev.t <= 160) {
+        st.pendingSnapShot = {
+          t: now,
+          preYaw: prev.yaw,
+          prePitch: prev.pitch,
+          shotYaw: yaw,
+          shotPitch: pitch,
+          hitConfirmed: false,
+          deltaRad,
+          rateRad,
+        };
+      } else {
+        st.pendingSnapShot = {
+          t: now,
+          preYaw: prev.yaw,
+          prePitch: prev.pitch,
+          shotYaw: yaw,
+          shotPitch: pitch,
+          hitConfirmed: false,
+          deltaRad,
+          rateRad,
+        };
+      }
     }
 
     return { kick: false };

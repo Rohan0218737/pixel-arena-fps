@@ -4,7 +4,6 @@ const metal = new THREE.MeshStandardMaterial({ color: 0x292f36, metalness: 0.65,
 const steel = new THREE.MeshStandardMaterial({ color: 0x858d95, metalness: 0.72, roughness: 0.36 });
 const walnut = new THREE.MeshStandardMaterial({ color: 0x8c4c27, roughness: 0.76 });
 const woodEdge = new THREE.MeshStandardMaterial({ color: 0x492b1e, roughness: 0.85 });
-const enamel = new THREE.MeshLambertMaterial({ color: 0x79aa65 });
 const geometry = new Map();
 
 function part(group, key, create, material, x, y, z) {
@@ -38,16 +37,8 @@ export function makeMeshWeapon(id) {
     box(0.11, 0.17, 0.29, walnut, 0, -0.012, 0.28).rotation.x = 0.13;
     box(0.12, 0.19, 0.055, woodEdge, 0, -0.026, 0.44);
     box(0.09, 0.22, 0.12, walnut, 0, -0.14, 0.045).rotation.x = 0.28;
-    const mag = new THREE.Group();
-    mag.name = 'reload-mag';
-    const upper = box(.086,.20,.126,steel,0,-.14,-.25);
-    const lower = box(.086,.16,.116,steel,0,-.29,-.295);
-    upper.rotation.x = -.1;
-    lower.rotation.x = -.34;
-    mag.add(upper, lower);
-    model.add(mag);
-    // Due inserti leggibili anche nel modello piccolo in terza persona.
-    for (const side of [-1,1]) box(.012,.038,.21,enamel,side*.079,.005,-.47);
+    box(0.086, 0.20, 0.126, steel, 0, -0.14, -0.25).rotation.x = -0.1;
+    box(0.086, 0.16, 0.116, steel, 0, -0.29, -0.295).rotation.x = -0.34;
   } else {
     box(0.104, 0.13, 0.29, steel, 0, 0.01, -0.06);
     tube(0.075, 0.15, metal, 0, 0.025, -0.128);

@@ -17,9 +17,7 @@ export function makeSmg() {
   cube(gun, 0x314b52, [.105, .105, .34], [0, .02, -.05]);
   cube(gun, 0x222834, [.054, .055, .26], [0, .024, -.275]);
   cube(gun, 0x151d26, [.067, .115, .081], [0, -.07, .07]);
-  const mag = cube(gun, 0x465867, [.065,.174,.08], [0,-.104,-.07]);
-  mag.name = 'reload-mag';
-  mag.rotation.x = .25;
+  cube(gun, 0x465867, [.065, .174, .08], [0, -.104, -.07]).rotation.x = .25;
   cube(gun, 0x80fff0, [.11, .016, .17], [0, .047, -.055]);
   return gun;
 }
