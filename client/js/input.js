@@ -27,6 +27,7 @@ export class Input {
     this.stick = { x: 0, y: 0 }; // levetta virtuale: x destra, y verso il basso
     this.touchAim = false;
     this.touchJump = false;
+    this.jumpPressed = false;
     this.onAction = () => {};
     this.onDisarmKey = () => false;
     this.blocked = false;
@@ -70,6 +71,7 @@ export class Input {
     if (!action) return;
     event.preventDefault();
     if (down && event.repeat) return;
+    if (down && action === 'jump' && !this.held('jump')) this.jumpPressed = true;
     if (down) this.keys.add(code);
     else this.keys.delete(code);
     if (down || !this.held(action)) this.onAction(action, down);
@@ -111,6 +113,8 @@ export class Input {
   /** Rilascia tutti i comandi: evita tasti "incastrati" quando si perde il focus. */
   release() {
     this.keys.clear();
+    this.jumpPressed = false;
+    this.touchAim = false;
     this.firing = false;
     this.touchJump = false;
     this.stick.x = 0;

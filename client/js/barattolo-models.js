@@ -23,7 +23,7 @@ export function makeBarattoloWeapon(id) {
     block(gun, dark, .11, .12, .34, 0, -.04, .32);
     block(gun, dark, .15, .2, .05, 0, -.03, .51);
     block(gun, dark, .09, .18, .12, 0, -.14, .03).rotation.x = -.28;
-    block(gun, steel, .1, .21, .15, 0, -.14, -.18);
+    block(gun, steel, .1, .21, .15, 0, -.14, -.18).name = 'reload-mag';
     block(gun, steel, .063, .067, .65, 0, .02, -.59);
     block(gun, dark, .14, .10, .13, 0, .02, -.96);
     for (const x of [-.07, .07]) {
@@ -35,7 +35,7 @@ export function makeBarattoloWeapon(id) {
     block(gun, violet, .078, .077, .01, 0, .158, -.367);
     block(gun, steel, .10, .09, .064, 0, .158, .045);
   } else {
-    block(gun, steel, .117, .13, .44, 0, .025, -.10);
+    block(gun, steel, .117, .13, .44, 0, .025, -.10).name = 'bolt-slide';
     block(gun, dark, .11, .085, .15, 0, -.095, .043);
     block(gun, dark, .085, .215, .11, 0, -.147, .059).rotation.x = -.24;
     block(gun, dark, .06, .055, .09, 0, .017, -.33);

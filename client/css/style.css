@@ -706,3 +706,45 @@ body.touch #ble-disarm { grid-template-columns: auto auto; }
   animation: ble-phone-up .23s ease-out;
 }
 @keyframes ble-phone-up { from { transform: translateY(120%) rotate(-12deg); } }
+
+/* Direzione visiva: ardesia, ambra e segnaletica teal. */
+:root { --ink:#101925; --panel:rgba(15,25,37,.95); --accent:#ffcf69; --line:#b1d0df36; }
+.menu-card {
+  border:1px solid #69808c; border-top:4px solid var(--accent);
+  background:linear-gradient(142deg,#223443f5,#101925fa 64%);
+  box-shadow:0 6px 0 #080e16,0 20px 70px #0008;
+}
+.roster { border-color:#506876; }
+.roster-stage {
+  background:radial-gradient(ellipse at 49% 72%,#58726f 0%,#334c55 31%,#192835 73%);
+}
+.character-info { background:linear-gradient(90deg,#17252e,#20323b); }
+#session-stats { letter-spacing:.06em; }
+.btn { transition:filter .12s, transform .12s; }
+.btn:focus-visible, .gear-card:focus-visible, select:focus-visible {
+  outline:2px solid #8ff0df; outline-offset:3px;
+}
+.panel { border:1px solid #576970; background:linear-gradient(115deg,#101c29ed,#101923cc); }
+#equipment { gap:4px; }
+.gear-card { background:linear-gradient(155deg,#354956,#192733 72%); overflow:hidden; }
+.gear-card[aria-pressed="true"] { background:linear-gradient(155deg,#515044,#202d37 72%); }
+.gear-card::after {
+  content:""; position:absolute; bottom:0; left:0; height:3px;
+  width:var(--reload-width,0%); background:#84eadb; pointer-events:none;
+}
+.gear-card small { font-variant-numeric:tabular-nums; }
+#scoreboard { overflow:auto; border-top:3px solid var(--accent); }
+body.touch #scoreboard:not(.hidden) { pointer-events:auto; }
+#scoreboard tbody tr:nth-child(even):not(.me) { background:#a8c2ce0d; }
+.quality-picker select {
+  width:100%; padding:8px; color:var(--text); background:#172637;
+  border:1px solid #597381; font:600 13px var(--sans);
+}
+#crosshair i:nth-child(1) { transform:translateY(calc(0px - var(--aim-gap,0px))); }
+#crosshair i:nth-child(2) { transform:translateY(var(--aim-gap,0px)); }
+#crosshair i:nth-child(3) { transform:translateX(calc(0px - var(--aim-gap,0px))); }
+#crosshair i:nth-child(4) { transform:translateX(var(--aim-gap,0px)); }
+@media (prefers-reduced-motion:reduce) {
+  .btn,.roster-arrow { transition:none; }
+  .feed-item { animation:none; }
+}

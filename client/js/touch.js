@@ -68,7 +68,11 @@ export class TouchControls {
     });
 
     const hold = (id, action, move) => bind(id, {
-      start: () => { input[action] = true; $(id).classList.add('active'); },
+      start: () => {
+        if (action === 'touchJump') input.jumpPressed = true;
+        input[action] = true;
+        $(id).classList.add('active');
+      },
       move,
       end: () => { input[action] = false; $(id).classList.remove('active'); },
     });

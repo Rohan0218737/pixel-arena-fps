@@ -27,7 +27,9 @@ export class Weapon {
 
     this.rig = new THREE.Group();
     this.rig.scale.setScalar(MODEL_SCALE);
-    this.scene.add(this.rig);
+    this.motionRig = new THREE.Group();
+    this.scene.add(this.motionRig);
+    this.motionRig.add(this.rig);
     this.pistol = new THREE.Group();
     this.rig.add(this.pistol);
     const box = (w, h, d, color, x, y, z) => {
@@ -48,6 +50,10 @@ export class Weapon {
     this.sleeve.rotation.x = 0.4;
     this.rig.add(this.sleeve, hand);
     this.pistolHand = hand;
+    const pistolSlide = new THREE.Group();
+    pistolSlide.name = 'bolt-slide';
+    pistolSlide.add(this.pistol.children[0], this.pistol.children[1]);
+    this.pistol.add(pistolSlide);
     this.models = { pistol: this.pistol, ak47: makeMeshWeapon('ak47'), revolver: makeMeshWeapon('revolver') };
     this.models.ak47.scale.setScalar(0.82);
     for (const id of ['minigun', 'launcher', 'smoke', 'flash']) {
@@ -99,6 +105,11 @@ export class Weapon {
     this.flash.position.set(0, 0.015, -0.46);
     this.flash.visible = false;
     this.rig.add(this.flash);
+    const hotCore = new THREE.Mesh(new THREE.OctahedronGeometry(.135,0),
+      new THREE.MeshBasicMaterial({color:0xffcc72, toneMapped:false, depthWrite:false}));
+    hotCore.position.z = -.08;
+    hotCore.scale.set(.54,.54,1.45);
+    this.flash.add(hotCore);
     this.dualFlashes = this.models['twin-smg'].children.map(gun => {
       const flash = this.flash.clone();
       flash.position.set(0, .024, -.418);
@@ -106,6 +117,17 @@ export class Weapon {
       return flash;
     });
 
+    this.movingParts = new Map();
+    for (const [id, model] of Object.entries(this.models)) {
+      const parts = [];
+      const hands = id === 'twin-smg' ? model.children : [model];
+      hands.forEach((group, index) => group.traverse(node => {
+        if (!['reload-mag','pump-slide','bolt-slide'].includes(node.name)) return;
+        parts.push({node, right:index === 1, y:node.position.y, z:node.position.z,
+                    roll:node.rotation.z});
+      }));
+      this.movingParts.set(id, parts);
+    }
     this.specs = [PISTOL];
     this.reset();
     this.restX = 0.22;
@@ -160,6 +182,8 @@ export class Weapon {
   reset(slot = 0) {
     const magazine = spec => ({ ammo: spec.magazineSize, reloadUntil: 0, nextFireAt: 0, shot: 0 });
     this.magazines = this.specs.map(spec => ({ ...magazine(spec), right: spec.dual ? magazine(spec) : null }));
+    this.springX = this.springV = this.runPose = 0;
+    this.lastFxShot = -Infinity;
     this.handKick = [0, 0];
     this.handFlashUntil = [0, 0];
     this.infiniteAmmo = false;
@@ -261,6 +285,8 @@ export class Weapon {
     const lateness = now - magazine.nextFireAt;
     const continuous = (this.spec.dual || this.spec.id === 'flame') && lateness < interval / 2;
     magazine.nextFireAt = (continuous ? magazine.nextFireAt : now) + interval;
+    this.lastFxShot = now;
+    this.springV = Math.min(10, this.springV + (SHOT_IMPULSE[this.spec.id] ?? 2.5));
     const ordnance = this.spec.ordnance;
     if (this.spec.dual) {
       this.handKick[Number(right)] = .12;
@@ -327,8 +353,8 @@ export class Weapon {
     this.swayY = damp(this.swayY, clamp(lookY * 1.5, -0.05, 0.05), 10, dt);
     this.bobAmount = damp(this.bobAmount, onGround ? Math.min(1, speed / 6) : 0, 10, dt);
     this.bobPhase += dt * speed * 1.5;
-    const bobX = Math.sin(this.bobPhase) * 0.012 * this.bobAmount;
-    const bobY = Math.abs(Math.cos(this.bobPhase)) * 0.012 * this.bobAmount;
+    const bobX = (this.reduceMotion ? 0 : 1) * Math.sin(this.bobPhase) * 0.012 * this.bobAmount;
+    const bobY = (this.reduceMotion ? 0 : 1) * Math.abs(Math.cos(this.bobPhase)) * 0.012 * this.bobAmount;
 
     this.ads = damp(this.ads, aiming && !reload && drink < 0 ? 1 : 0, 17, dt);
     const ads = this.ads;
@@ -339,12 +365,57 @@ export class Weapon {
     this.rig.position.set(
       (split ? 0 : this.restX) * (1 - ads) + (this.swayX + bobX) * (1 - ads + ads * aimSway) - swing * 0.33,
       REST_Y * (1 - ads) - .148 * MODEL_SCALE * ads + (this.swayY - bobY) * (1 - ads + ads * aimSway) - lowered * 0.22 - this.raise * 0.4,
-      REST_Z + (split ? 0 : this.kick * 0.09) - swing * 0.18 - (this.spec.limited ? this.ordnanceKick * 0.12 : 0),
+      REST_Z + (split ? 0 : this.kick * 0.045) - swing * 0.18 - (this.spec.limited ? this.ordnanceKick * 0.12 : 0),
     );
     this.rig.rotation.set(
-      (split ? 0 : this.kick * 0.16) - lowered * 0.9 - this.raise * 0.8 - this.ordnanceKick * 0.48,
+      (split ? 0 : this.kick * 0.085) - lowered * 0.9 - this.raise * 0.8 - this.ordnanceKick * 0.48,
       0.06 * (1 - ads) + this.swayX * (1 - ads + ads * aimSway) * 1.2 + swing * 1.55,
       lowered * 0.25 - swing * 0.70,
     );
+    this.present(dt, now, speed, onGround, ads, lowered);
+  }
+
+  present(dt, now, speed, onGround, ads, lowered) {
+    // Soluzione analitica di una molla a smorzamento critico:
+    // il rinculo torna a riposo nello stesso tempo a 30, 60 o 144 Hz.
+    const w = this.spec.id === 'barrett' ? 13 : 19;
+    const h = (this.springV + w*this.springX)*dt;
+    const decay = Math.exp(-w*dt);
+    this.springV = (this.springV-w*h)*decay;
+    this.springX = (this.springX+h)*decay;
+
+    const run = onGround && !this.reloading && !ads
+      ? clamp((speed-CONFIG.WALK_SPEED)/3,0,1) : 0;
+    this.runPose = damp(this.runPose, run, 8, dt);
+    const visual = this.reduceMotion ? .18 : 1;
+    const free = (1-ads*.98)*visual;
+    const idle = Math.sin(now*.0019)*.005*(1-this.bobAmount);
+    this.motionRig.position.set(0,(idle-this.runPose*.026)*free,this.springX*.17*free);
+    this.motionRig.rotation.set((this.springX*.57-this.runPose*.13)*free,
+      (this.runPose*.11-lowered*.14)*free,
+      (-this.runPose*.15 + this.springX*.19 + lowered*.16)*free);
+
+    const age = now-this.lastFxShot;
+    for (const part of this.movingParts.get(this.spec.id) ?? []) {
+      const n = part.node;
+      if (n.name === 'reload-mag') {
+        const mag = part.right ? this.active.right : this.active;
+        const left = Math.max(0,mag.reloadUntil-now);
+        const t = left && this.spec.reloadMs ? clamp(1-left/this.spec.reloadMs,0,1) : 0;
+        const out = Math.sin(Math.PI*t)**2;
+        n.position.y = part.y-.19*out;
+        n.rotation.z = part.roll+(part.right ? -1 : 1)*out*.17;
+      } else if (n.name === 'pump-slide') {
+        n.position.z = part.z + .145*Math.sin(Math.PI*clamp((age-85)/310,0,1));
+      } else {
+        n.position.z = part.z + .058*Math.sin(Math.PI*clamp(age/110,0,1));
+      }
+    }
   }
 }
+
+const SHOT_IMPULSE = Object.freeze({
+  pistol:3.0, ak47:2.2, revolver:4.4, minigun:.75, launcher:5.8,
+  'dih-ar':2.0, 'dih-pump':5.1, barrett:6.8, deagle:4.0,
+  'twin-smg':.85, flame:.23, flash:.9, smoke:.9, 'puff-smoke':.9
+});

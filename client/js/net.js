@@ -4,7 +4,7 @@ import { io } from 'socket.io-client';
 import { CONFIG } from './config.js';
 import { ClientIntegrity } from './integrity.js';
 
-const SERVER_EVENTS = ['hello', 'lobby', 'playerJoined', 'playerLeft', 'snap', 'shot', 'damaged', 'died', 'spawned', 'kicked', 'state:corrected', 'weapon:sync', 'loadout:sync', 'dio:impact', 'dio:blind', 'mesh:melee', 'mesh:bounce', 'dih:drink', 'dih:impact', 'dih:dodge', 'barattolo:ragdoll', 'ble:state', 'abzu:blast', 'healed', 'admin:teleport', 'admin:healed', 'admin:announce'];
+const SERVER_EVENTS = ['hello', 'lobby', 'playerJoined', 'playerLeft', 'snap', 'shot', 'damaged', 'died', 'spawned', 'kicked', 'state:corrected', 'weapon:sync', 'loadout:sync', 'dio:impact', 'dio:blind', 'mesh:melee', 'mesh:bounce', 'mesh:shield-break', 'dih:drink', 'dih:impact', 'dih:dodge', 'barattolo:ragdoll', 'ble:state', 'abzu:blast', 'healed', 'admin:teleport', 'admin:healed', 'admin:announce'];
 const PING_EVERY = 2000;
 
 const round3 = (value) => Math.round(value * 1000) / 1000;

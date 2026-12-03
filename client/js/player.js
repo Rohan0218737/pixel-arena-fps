@@ -26,6 +26,8 @@ export class LocalPlayer {
     this.alive = false;
     this.speed = 0;
     this.bobPhase = 0;
+    this.jumpBuffer = 0;
+    this.coyoteLeft = 0;
     this.landDip = 0;
     this.deathBlend = 0;
     this.adminMods = {
@@ -52,6 +54,7 @@ export class LocalPlayer {
   }
 
   correctPosition(x, y, z) {
+    this.jumpBuffer = this.coyoteLeft = 0;
     this.position.set(x, y, z);
     this.velocity.set(0, 0, 0);
     this.onGround = false; // la fisica ricalcola l'appoggio alla prossima iterazione
@@ -70,7 +73,8 @@ export class LocalPlayer {
   }
 
   /** move.x = destra/sinistra, move.z = avanti/indietro, entrambi tra -1 e 1. */
-  update(dt, move, jump, sprint, descend = false, speedBuff = 1) {
+  update(dt, move, jump, sprint, descend = false, speedBuff = 1, pressed = false) {
+    if (pressed && this.alive && !this.adminMods.fly) this.jumpBuffer = .115;
     const sin = Math.sin(this.yaw);
     const cos = Math.cos(this.yaw);
     let wishX = -sin * move.z + cos * move.x;
@@ -97,13 +101,13 @@ export class LocalPlayer {
     let remaining = dt;
     while (remaining > 1e-6) {
       const step = Math.min(remaining, MAX_STEP);
-      this.step(step, wishX * top, wishZ * top, jump, targetY);
+      this.step(step, wishX * top, wishZ * top, targetY);
       remaining -= step;
     }
     this.speed = Math.hypot(this.velocity.x, this.velocity.z);
   }
 
-  step(dt, targetX, targetZ, jump, flyTargetY) {
+  step(dt, targetX, targetZ, flyTargetY) {
     const p = this.position;
     const v = this.velocity;
     const colliders = this.world.colliders;
@@ -123,11 +127,14 @@ export class LocalPlayer {
     const grip = this.onGround ? 14 : 3.5;
     v.x = damp(v.x, targetX, grip, dt);
     v.z = damp(v.z, targetZ, grip, dt);
-    if (jump && this.onGround) {
+    this.coyoteLeft = this.onGround ? .075 : Math.max(0, this.coyoteLeft - dt);
+    if (this.jumpBuffer > 0 && this.coyoteLeft > 0) {
+      this.coyoteLeft = this.jumpBuffer = 0;
       const jumpMult = this.adminMods.superJump ? 2.25 : 1;
       v.y = CONFIG.JUMP_SPEED * jumpMult;
       this.onGround = false;
     }
+    this.jumpBuffer = Math.max(0, this.jumpBuffer - dt);
     v.y = Math.max(v.y - CONFIG.GRAVITY * dt, -MAX_FALL_SPEED);
 
     p.x += v.x * dt;
@@ -150,12 +157,12 @@ export class LocalPlayer {
   }
 
   updateCamera(dt) {
-    const stride = this.alive && this.onGround ? Math.min(1, this.speed / CONFIG.WALK_SPEED) : 0;
+    const stride = !this.reduceMotion && this.alive && this.onGround ? Math.min(1, this.speed / CONFIG.WALK_SPEED) : 0;
     this.bobPhase += dt * this.speed * 1.6;
     this.landDip = damp(this.landDip, 0, 9, dt);
     this.deathBlend = damp(this.deathBlend, this.alive ? 0 : 1, 6, dt);
 
-    const standing = EYE_HEIGHT + Math.sin(this.bobPhase) * 0.035 * stride - this.landDip;
+    const standing = EYE_HEIGHT + Math.sin(this.bobPhase) * 0.035 * stride - (this.reduceMotion ? 0 : this.landDip);
     const eye = lerp(standing, 0.35, this.deathBlend);
     this.camera.position.set(this.position.x, this.position.y + eye, this.position.z);
     this.camera.rotation.set(this.pitch * (1 - this.deathBlend * 0.6), this.yaw, this.deathBlend * 1.1);

@@ -75,20 +75,30 @@ export class Hud {
   }
 
   setArmor(value, max) {
-    $('armor').classList.remove('hidden');
-    if (!this.write('armor', $('armor-text'), String(Math.ceil(value)))) return;
-    $('armor-fill').style.width = `${clamp(value / (max || 1), 0, 1) * 100}%`;
+    $('armor').classList.toggle('hidden', !(max > 0));
+    if (!(max > 0)) return;
+    this.write('armor', $('armor-text'), String(Math.ceil(value)));
+    const percent = Math.round(clamp(value/max,0,1)*100);
+    if (this.shown.armorPercent !== percent) {
+      this.shown.armorPercent = percent;
+      $('armor-fill').style.width = percent + '%';
+    }
   }
 
   setEquipment(weapon) {
     this.cards ??= ['ak', 'revolver', 'smoke', 'flash'].map(id => $('btn-' + id));
-    this.previews ??= weaponPreviews(weapon.models);
+    this.previews ??= Object.create(null);
+    const missing = weapon.specs.filter(spec => !(spec.id in this.previews));
+    if (missing.length) weaponPreviews(this.previewRenderer, weapon.models, missing, this.previews);
     this.cards.forEach((card, index) => {
       const spec = weapon.specs[index];
       const label = spec?.name ?? ['Primaria', 'Secondaria', 'Gadget', 'Gadget'][index];
       const img = card.querySelector('img');
       img.hidden = !spec;
-      if (spec) img.src = this.previews[spec.id];
+      if (spec && img.dataset.weapon !== spec.id) {
+        img.dataset.weapon = spec.id;
+        img.src = this.previews[spec.id];
+      }
       card.disabled = !spec;
       card.querySelector('b').textContent = label;
       card.setAttribute('aria-label', spec ? label : label + ' · vuoto');
@@ -98,13 +108,21 @@ export class Hud {
   }
 
   updateCounts(weapon) {
+    const now = performance.now();
     this.cards?.forEach((card, index) => {
       const spec = weapon.specs[index];
       const magazine = weapon.magazines[index];
+      const until = Math.max(magazine?.reloadUntil || 0, magazine?.right?.reloadUntil || 0);
+      const loading = until > now && spec?.reloadMs;
+      const progress = loading ? Math.round(clamp(1-(until-now)/spec.reloadMs,0,1)*100) : 0;
+      if (this.shown['reload'+index] !== progress) {
+        this.shown['reload'+index] = progress;
+        card.style.setProperty('--reload-width',progress+'%');
+      }
       const count = spec?.dual ? `S ${magazine.ammo}/30 · D ${magazine.right.ammo}/30`
         : spec ? magazine.ammo + '/' + spec.magazineSize : '—';
       this.write('slotAmmo' + index, card.lastElementChild,
-        index === weapon.slot && weapon.reloading ? '↻ ' + count : count);
+        loading ? '↻ ' + count : count);
     });
   }
 
@@ -244,33 +262,37 @@ export class Hud {
   }
 }
 
-function weaponPreviews(models) {
-  const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
-  const scene = new THREE.Scene();
-  scene.add(new THREE.HemisphereLight(0xffffff, 0x9baac1, 2));
-  const light = new THREE.DirectionalLight(0xffefcd, 2);
-  light.position.set(2, 4, 3);
-  scene.add(light);
-  const previews = {};
-  for (const [id, original] of Object.entries(models)) {
-    const model = original.clone();
-    model.visible = true;
-    model.rotation.set(0.12, 1.18, 0);
-    scene.add(model);
-    const bounds = new THREE.Box3().setFromObject(model, true);
-    const center = bounds.getCenter(new THREE.Vector3());
-    const size = bounds.getSize(new THREE.Vector3());
-    const aspect = ['smoke', 'flash', 'puff-smoke'].includes(id) ? 1 : 2.7;
-    const half = Math.max(size.y, size.x / aspect) * 0.56;
-    const camera = new THREE.OrthographicCamera(-half * aspect, half * aspect, half, -half, 0.01, 20);
-    camera.position.copy(center);
-    camera.position.z += 5;
-    renderer.setSize(Math.round(80 * aspect), 80);
-    renderer.render(scene, camera);
-    previews[id] = renderer.domElement.toDataURL();
-    scene.remove(model);
+function weaponPreviews(renderer, models, missing, previews) {
+  const previous = renderer.getSize(new THREE.Vector2());
+  const ratio = renderer.getPixelRatio();
+  try {
+    renderer.setPixelRatio(1);
+    const scene = new THREE.Scene();
+    scene.add(new THREE.HemisphereLight(0xffffff, 0x9baac1, 2));
+    const light = new THREE.DirectionalLight(0xffefcd, 2);
+    light.position.set(2, 4, 3);
+    scene.add(light);
+    for (const { id } of missing) {
+      const original = models[id];
+      const model = original.clone();
+      model.visible = true;
+      model.rotation.set(0.12, 1.18, 0);
+      scene.add(model);
+      const bounds = new THREE.Box3().setFromObject(model, true);
+      const center = bounds.getCenter(new THREE.Vector3());
+      const size = bounds.getSize(new THREE.Vector3());
+      const aspect = ['smoke', 'flash', 'puff-smoke'].includes(id) ? 1 : 2.7;
+      const half = Math.max(size.y, size.x / aspect) * 0.56;
+      const camera = new THREE.OrthographicCamera(-half * aspect, half * aspect, half, -half, 0.01, 20);
+      camera.position.copy(center);
+      camera.position.z += 5;
+      renderer.setSize(Math.round(80 * aspect), 80, false);
+      renderer.render(scene, camera);
+      previews[id] = renderer.domElement.toDataURL();
+      scene.remove(model);
+    }
+  } finally {
+    renderer.setPixelRatio(ratio);
+    renderer.setSize(previous.x, previous.y, false);
   }
-  renderer.dispose();
-  renderer.forceContextLoss();
-  return previews;
 }

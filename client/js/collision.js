@@ -59,16 +59,59 @@ export function segmentVsCylinder(px, py, pz, dx, dy, dz, cx, cz, r, minY, maxY)
 }
 
 /** Primo ostacolo incontrato dal segmento: frazione 0..1, Infinity se il percorso è libero. */
-export function raycastWorld(colliders, px, py, pz, dx, dy, dz) {
-  let nearest = Infinity;
-  for (const c of colliders) {
-    const t =
-      c.type === 'box'
-        ? segmentVsBox(px, py, pz, dx, dy, dz, c)
-        : segmentVsCylinder(px, py, pz, dx, dy, dz, c.x, c.z, c.r, c.minY, c.maxY);
-    if (t < nearest) nearest = t;
+
+const CELL = 6;
+const grids = new WeakMap();
+const cellKey = (x, z) => x * 4096 + z;
+
+// I collider del mondo sono statici dopo buildWorld(). Le chiome restano incluse:
+// "non solido per il giocatore" non significa "trasparente ai proiettili".
+function getGrid(cols) {
+  let grid = grids.get(cols);
+  if (grid && grid.count === cols.length) return grid.buckets;
+  const buckets = new Map();
+  for (const c of cols) {
+    const box = c.type === 'box';
+    const x0 = Math.floor((box ? c.minX : c.x-c.r)/CELL);
+    const x1 = Math.floor((box ? c.maxX : c.x+c.r)/CELL);
+    const z0 = Math.floor((box ? c.minZ : c.z-c.r)/CELL);
+    const z1 = Math.floor((box ? c.maxZ : c.z+c.r)/CELL);
+    for (let x=x0; x<=x1; x++) for (let z=z0; z<=z1; z++) {
+      const key = cellKey(x,z);
+      let bucket = buckets.get(key);
+      if (!bucket) buckets.set(key, bucket = []);
+      bucket.push(c);
+    }
   }
-  return nearest;
+  grids.set(cols, { count: cols.length, buckets });
+  return buckets;
+}
+
+function scanList(cols, x,y,z, dx,dy,dz, best) {
+  for (const c of cols) {
+    const t = c.type === 'box'
+      ? segmentVsBox(x,y,z,dx,dy,dz,c)
+      : segmentVsCylinder(x,y,z,dx,dy,dz,c.x,c.z,c.r,c.minY,c.maxY);
+    if (t < best) {
+      best = t;
+      if (best === 0) break;
+    }
+  }
+  return best;
+}
+
+export function raycastWorld(cols, x,y,z, dx,dy,dz) {
+  const ax=Math.floor(Math.min(x,x+dx)/CELL), bx=Math.floor(Math.max(x,x+dx)/CELL);
+  const az=Math.floor(Math.min(z,z+dz)/CELL), bz=Math.floor(Math.max(z,z+dz)/CELL);
+  if (cols.length < 20 || (bx-ax+1)*(bz-az+1)>24)
+    return scanList(cols,x,y,z,dx,dy,dz,Infinity);
+  const buckets = getGrid(cols);
+  let best = Infinity;
+  for (let i=ax;i<=bx;i++) for (let j=az;j<=bz;j++) {
+    const list = buckets.get(cellKey(i,j));
+    if (list) best = scanList(list,x,y,z,dx,dy,dz,best);
+  }
+  return best;
 }
 
 function overlapsFootprint(c, x, z, radius) {

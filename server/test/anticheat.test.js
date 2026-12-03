@@ -239,12 +239,15 @@ test('blocks wall-clipping / phase-through-wall movement in a single tick (swept
   assert.equal(verdict.reason, 'Attraversamento ostacolo solido (Noclip)');
 });
 
-test('never leaks target visibility through solid walls even within 5 meters (zero-leak Anti-ESP)', () => {
-  const anticheat = new AntiCheat();
-  // Due giocatori ai lati opposti del blocco centrale/laterale (x=12.1 vs x=13.9, z=6 -> distanza 1.8m!)
-  const observer = { id: 1, x: 12.1, y: 0, z: 6, vx: 0, vz: 0, alive: true };
-  const target = { id: 2, x: 13.9, y: 0, z: 6, vx: 0, vz: 0, alive: true };
-  assert.equal(anticheat.isTargetVisibleToObserver(observer, target, 10_000), false);
+test('cover below eye level leaves the head visible; high cover hides it immediately', () => {
+  const ac = new AntiCheat();
+  const wall = {type:'box',solid:true,minX:-.5,maxX:.5,minY:0,maxY:1.2,minZ:-3,maxZ:3};
+  ac.map.colliders = [wall];
+  const observer = {id:1,x:-1,y:0,z:0,alive:true};
+  const target = {id:2,x:1,y:0,z:0,alive:true};
+  assert.equal(ac.isTargetVisibleToObserver(observer,target,10000), true);
+  wall.maxY = 3;
+  assert.equal(ac.isTargetVisibleToObserver(observer,target,10050), false);
 });
 
 test('detects and kicks Silent-Aim snap-back behavior after repeated occurrences', (t) => {
@@ -254,18 +257,18 @@ test('detects and kicks Silent-Aim snap-back behavior after repeated occurrences
 
   let kicked = false;
   for (let i = 1; i <= 3; i++) {
-    // Frame prima dello sparo: guarda lontano dal bersaglio (yaw = 1.2 rad)
-    anticheat.recordAimSample(1, 1.2, 0, false, Date.now());
+    // Frame prima dello sparo: guarda lontano dal bersaglio (yaw = 0.2 rad)
+    anticheat.recordAimSample(1, 0.2, 0, false, Date.now());
     advance(40);
-    // Frame sparo: snap istantaneo sul bersaglio (yaw = Math.PI/2 = 1.5708 rad, diff ~0.37 rad; usiamo 0.2 rad -> delta 1.0 rad)
+    // Rotazione ampia dal campione precedente alla mira sul bersaglio.
     const snapYaw = Math.PI / 2;
     anticheat.recordAimSample(1, snapYaw, 0, true, Date.now());
     const shot = { t: Date.now(), ox: 27, oy: EYE_HEIGHT, oz: 0, dx: -1, dy: 0, dz: 0 };
     advance(30);
     anticheat.validateHit(1, 2, shot, true, RULES);
     advance(40);
-    // Frame subito dopo: snap-back identico all'angolo originale (1.2 rad)
-    const verdict = anticheat.recordAimSample(1, 1.2, 0, false, Date.now());
+    // Frame subito dopo: snap-back identico all'angolo originale (0.2 rad)
+    const verdict = anticheat.recordAimSample(1, 0.2, 0, false, Date.now());
     if (verdict.kick) kicked = true;
     advance(300);
   }

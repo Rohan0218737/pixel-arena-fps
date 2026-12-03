@@ -142,6 +142,23 @@ export function createGame(io, { rules, limits, accessCode, anticheatOptions = A
     console.log(`[-] ${player.name} (#${player.id}) è uscito: ${reason}. In arena: ${players.size}`);
   }
 
+  function chooseSpawn(player) {
+    const points = anticheat.map.spawnPoints;
+    const first = Math.floor(Math.random()*points.length);
+    let choice = points[first], best = -1;
+    for (let i=0; i<points.length; i++) {
+      const point = points[(first+i)%points.length];
+      let nearest = Infinity;
+      for (const other of players.values()) {
+        if (other === player || !other.alive) continue;
+        const dx = point.x-other.x, dz = point.z-other.z;
+        nearest = Math.min(nearest, dx*dx+dz*dz);
+      }
+      if (nearest > best) { best = nearest; choice = point; }
+    }
+    return {x:choice.x,y:0,z:choice.z,yaw:choice.yaw};
+  }
+
   function spawn(player, x, y, z, yaw) {
     if (!players.has(player.socketId) || player.alive) return;
     const now = Date.now();
@@ -355,7 +372,7 @@ export function createGame(io, { rules, limits, accessCode, anticheatOptions = A
 
   const usingPhone = player => Boolean(player.bleChargeAt || player.bleNotice?.disarmAt);
 
-  function applyPlayerState(socket, player, state) {
+  function applyPlayerState(socket, player, state, sampleAim = true) {
     // Ignore movement already in flight when the server displaced Dih.
     if (Date.now() < player.ragdollUntil || usingPhone(player)) return false;
     if ((state[5] ?? 0) !== player.dodgeSerial) return false;
@@ -399,6 +416,7 @@ export function createGame(io, { rules, limits, accessCode, anticheatOptions = A
     player.z = moveCheck.z;
     player.yaw = moveCheck.yaw;
     player.pitch = moveCheck.pitch;
+    if (!sampleAim) return true;
     const aimVerdict = anticheat.recordAimSample(player.id, yaw, pitch, false, now);
     if (aimVerdict.kick) {
       kickPlayer(socket, player, aimVerdict, { sharedCooldown: true });
@@ -686,20 +704,18 @@ export function createGame(io, { rules, limits, accessCode, anticheatOptions = A
 
     handle(socket, 'spawn', (position) => {
       const player = players.get(socket.id);
-      if (!player || player.alive || !isVector(position, 4)) return;
-      const rawX = position[0];
-      const rawY = position[1];
-      const rawZ = position[2];
-      const rawYaw = wrapAngle(position[3]);
-
-      const check = anticheat.validateSpawn(player.id, rawX, rawY, rawZ, rawYaw);
+      const automatic = position == null;
+      if (!player || player.alive || (!automatic && !isVector(position,4))) return;
+      const perform = () => {
+        if (players.get(socket.id) !== player || player.alive) return;
+        const p = automatic ? chooseSpawn(player) : anticheat.validateSpawn(
+          player.id, position[0], position[1], position[2], wrapAngle(position[3]));
+        spawn(player,p.x,p.y,p.z,p.yaw);
+      };
       clearTimeout(player.spawnTimer);
-      const wait = player.respawnAt - Date.now();
-      if (wait > 0 && !player.isAdmin) {
-        player.spawnTimer = setTimeout(() => spawn(player, check.x, check.y, check.z, check.yaw), wait);
-      } else {
-        spawn(player, check.x, check.y, check.z, check.yaw);
-      }
+      const wait = player.respawnAt-Date.now();
+      if (wait > 0 && !player.isAdmin) player.spawnTimer = setTimeout(perform, wait);
+      else perform();
     });
 
     handle(socket, 'state', (state) => {
@@ -863,7 +879,7 @@ export function createGame(io, { rules, limits, accessCode, anticheatOptions = A
         return rejectShot();
       }
       if (Date.now() < player.ragdollUntil || usingPhone(player)) return rejectShot();
-      if ((!view && player.dodgeSerial) || (view && !applyPlayerState(socket, player, view))) return rejectShot();
+      if ((!view && player.dodgeSerial) || (view && !applyPlayerState(socket, player, view, false))) return rejectShot();
       const shotCheck = anticheat.validateShot(player.id, shotId, right);
       if (!shotCheck.valid) return rejectShot();
 

@@ -78,6 +78,23 @@ export class Sfx {
     this.noise({ frequency: 2200, duration: 0.07, volume: 0.22 * loudness });
   }
 
+  fireWeapon(id, gain = 1) {
+    if (gain <= .02 || this.muted) return;
+    const profile = GUN_SOUND[id];
+    if (!profile) return this.shoot(gain);
+    const [low, high, length, volume] = profile;
+    this.tone({ type:'triangle', from:low, to:Math.max(32,low*.31),
+      duration:length, volume:.19*gain });
+    this.noise({ frequency:high, duration:length*.85, volume:volume*gain });
+  }
+
+  footstep(hard, landing = false) {
+    if (!this.context || this.muted) return;
+    this.noise({ frequency:hard ? 860 : 450, duration:landing ? .085 : .048,
+      volume:landing ? .105 : .052 });
+    if (landing) this.tone({type:'triangle', from:106,to:47,duration:.085,volume:.083});
+  }
+
   phoneBuzz() {
     for (const delay of [0, .23, .46]) this.noise({ frequency: 112, duration: .14, volume: .4, delay });
   }
@@ -145,3 +162,9 @@ export class Sfx {
     this.tone({ type: 'square', from: 500, to: 700, duration: 0.06, volume: 0.1, delay: 0.03 });
   }
 }
+
+const GUN_SOUND = Object.freeze({
+  ak47:[255,1750,.118,.25], revolver:[190,1350,.18,.29],
+  'dih-ar':[315,2050,.105,.23], 'dih-pump':[140,1150,.26,.32],
+  'twin-smg':[360,2650,.071,.14], minigun:[215,1710,.069,.14]
+});
